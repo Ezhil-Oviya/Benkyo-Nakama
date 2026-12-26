@@ -8,6 +8,7 @@ import {
   Sparkles,
   Zap,
 } from "lucide-react";
+import { ThemeToggleButton } from "@/components/ui/theme-toggle";
 
 const FEATURES = [
   {
@@ -79,15 +80,16 @@ export default function LandingPage() {
           </div>
         </div>
         <div className="flex items-center gap-2 sm:gap-3">
+          <ThemeToggleButton />
           <Link
             href="/login"
-            className="px-3.5 py-2 rounded-xl text-sm font-medium text-ink-secondary hover:text-ink transition-colors"
+            className="px-3 py-2 rounded-xl text-xs sm:text-sm font-medium text-ink-secondary hover:text-ink transition-colors"
           >
             Sign in
           </Link>
           <Link
             href="/register"
-            className="px-4 py-2 rounded-xl text-sm font-medium bg-accent text-accent-contrast hover:bg-accent-hover transition-colors"
+            className="px-3.5 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-medium bg-accent text-accent-contrast hover:bg-accent-hover transition-colors whitespace-nowrap"
           >
             Start speaking
           </Link>

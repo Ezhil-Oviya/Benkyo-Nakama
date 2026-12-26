@@ -314,36 +314,39 @@ export default function MockInterviewSessionPage({
 
         {/* Answer Input Deck (only when active) */}
         {interview.status !== "completed" && (
-          <section className="surface-card p-4 space-y-3">
-            <div className="flex items-center gap-3">
-              <button
-                type="button"
-                onClick={recorder.isRecording ? recorder.stopRecording : recorder.startRecording}
-                aria-label={recorder.isRecording ? "Stop recording" : "Record interview answer"}
-                className={`w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 cursor-pointer ${
-                  recorder.isRecording
-                    ? "bg-accent-pink text-white recording-pulse"
-                    : "bg-accent text-accent-contrast"
-                }`}
-              >
-                {recorder.isRecording ? <MicOff className="w-5 h-5" /> : <Mic className="w-5 h-5" />}
-              </button>
+          <section className="surface-card p-3.5 sm:p-4 space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center gap-3">
               <textarea
                 rows={2}
                 value={answer}
                 onChange={(e) => setAnswer(e.target.value)}
                 placeholder="Speak your answer in polite Japanese (or type/edit your response here)..."
-                className="flex-1 px-4 py-2.5 rounded-2xl bg-app border border-line text-sm resize-none jp-text-plain"
+                className="w-full sm:flex-1 px-4 py-2.5 rounded-2xl bg-app border border-line text-sm resize-none jp-text-plain"
               />
-              <button
-                type="button"
-                disabled={!answer.trim() || submitting || recorder.isRecording}
-                onClick={handleSubmitAnswer}
-                className="inline-flex items-center gap-1.5 px-4 py-3 rounded-xl bg-accent text-accent-contrast text-xs font-medium disabled:opacity-50 cursor-pointer shrink-0"
-              >
-                {submitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
-                Submit
-              </button>
+              <div className="flex items-center justify-between sm:justify-end gap-2.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={recorder.isRecording ? recorder.stopRecording : recorder.startRecording}
+                  aria-label={recorder.isRecording ? "Stop recording" : "Record interview answer"}
+                  className={`h-11 px-3.5 sm:w-12 sm:h-12 sm:px-0 rounded-2xl inline-flex items-center justify-center gap-1.5 text-xs font-medium shrink-0 cursor-pointer ${
+                    recorder.isRecording
+                      ? "bg-accent-pink text-white recording-pulse"
+                      : "bg-lavender border border-line-lavender text-ink sm:bg-accent sm:text-accent-contrast sm:border-transparent"
+                  }`}
+                >
+                  {recorder.isRecording ? <MicOff className="w-4 h-4 sm:w-5 sm:h-5" /> : <Mic className="w-4 h-4 sm:w-5 sm:h-5" />}
+                  <span className="sm:hidden">{recorder.isRecording ? "Stop" : "Speak"}</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={!answer.trim() || submitting || recorder.isRecording}
+                  onClick={handleSubmitAnswer}
+                  className="inline-flex items-center justify-center gap-1.5 px-5 py-2.5 sm:py-3 rounded-xl bg-accent text-accent-contrast text-xs font-medium disabled:opacity-50 cursor-pointer shrink-0"
+                >
+                  {submitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
+                  Submit
+                </button>
+              </div>
             </div>
           </section>
         )}

@@ -250,7 +250,7 @@ export function AppShell({
       {/* Main Content Area */}
       <div className="flex-1 min-w-0 flex flex-col">
         {/* Top Utility Bar */}
-        <header className="sticky top-0 z-30 h-14 bg-app/85 backdrop-blur-md border-b border-line px-4 lg:px-6 flex items-center justify-between gap-3">
+        <header className="sticky top-0 z-30 h-14 bg-app/85 backdrop-blur-md border-b border-line px-3 sm:px-4 lg:px-6 flex items-center justify-between gap-2 sm:gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
@@ -303,13 +303,16 @@ export function AppShell({
               type="button"
               onClick={() => updatePreferences({ furiganaEnabled: !furiganaEnabled })}
               title={furiganaEnabled ? "Hide furigana globally" : "Show furigana globally"}
-              className={`px-2.5 py-1.5 rounded-xl text-xs font-medium border transition-colors cursor-pointer ${
+              className={`px-2 sm:px-2.5 py-1.5 rounded-xl text-xs font-medium border transition-colors cursor-pointer whitespace-nowrap ${
                 furiganaEnabled
                   ? "bg-lavender text-ink border-line-lavender"
                   : "bg-surface text-ink-muted border-line hover:text-ink"
               }`}
             >
-              <span className="jp-text-plain">ふりがな</span>{" "}
+              <span className="jp-text-plain">
+                <span className="sm:hidden">振</span>
+                <span className="hidden sm:inline">ふりがな</span>
+              </span>{" "}
               <span className="hidden sm:inline">{furiganaEnabled ? "ON" : "OFF"}</span>
             </button>
 
@@ -357,7 +360,7 @@ export function AppShell({
         </header>
 
         {/* Page body */}
-        <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-24 lg:pb-10 animate-fade-in">
+        <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-6 pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:pb-10 animate-fade-in">
           {children}
         </main>
       </div>
@@ -365,7 +368,7 @@ export function AppShell({
       {/* Mobile Bottom Navigation */}
       <nav
         aria-label="Mobile quick navigation"
-        className="lg:hidden fixed bottom-0 left-0 right-0 z-30 h-16 bg-surface/95 backdrop-blur-md border-t border-line flex items-center justify-around px-2"
+        className="lg:hidden fixed bottom-0 left-0 right-0 z-30 min-h-16 pb-[env(safe-area-inset-bottom)] bg-surface/95 backdrop-blur-md border-t border-line flex items-center justify-around px-2"
       >
         {[
           { href: "/dashboard", label: "Home", icon: Home },

@@ -300,7 +300,7 @@ function VocabularyInner() {
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink/30 backdrop-blur-[2px]">
           <form
             onSubmit={handleAdd}
-            className="surface-card w-full max-w-lg p-6 space-y-4 shadow-xl"
+            className="surface-card w-full max-w-lg p-5 sm:p-6 space-y-4 shadow-xl max-h-[90vh] overflow-y-auto"
           >
             <div className="flex items-center justify-between">
               <h2 className="font-semibold text-base">Add Vocabulary Word</h2>
