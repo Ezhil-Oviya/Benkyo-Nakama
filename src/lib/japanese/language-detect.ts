@@ -47,9 +47,11 @@ export function detectLanguage(text: string): DetectedLanguage {
   const enRatio = en / total;
 
   // Code-switching / mixed language detection
-  if (jpRatio >= 0.15 && enRatio >= 0.25 && taRatio < 0.1) return "ja-en";
-  if (taRatio >= 0.15 && enRatio >= 0.2 && jpRatio < 0.1) return "ta-en";
-  if (jpRatio >= 0.15 && taRatio >= 0.15) return "ja-ta";
+  // Japanese characters carry more semantic weight than single Latin letters,
+  // so 2+ Japanese characters alongside English indicates Japanese-English code-switching.
+  if (jp >= 2 && jpRatio >= 0.05 && en >= 2 && enRatio >= 0.25 && ta === 0) return "ja-en";
+  if (ta >= 2 && taRatio >= 0.1 && en >= 2 && enRatio >= 0.2 && jp === 0) return "ta-en";
+  if (jp >= 2 && ta >= 2) return en >= 3 ? "mixed" : "ja-ta";
   if (jpRatio >= 0.1 && taRatio >= 0.1 && enRatio >= 0.15) return "mixed";
 
   if (jp > 0 && jpRatio >= Math.max(taRatio, enRatio)) return "ja";

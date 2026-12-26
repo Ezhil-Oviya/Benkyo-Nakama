@@ -1,5 +1,4 @@
 import mammoth from "mammoth";
-import pdfParse from "pdf-parse";
 
 const ALLOWED_EXTENSIONS = new Set([".pdf", ".docx", ".txt", ".md"]);
 
@@ -25,6 +24,9 @@ export async function extractTextFromResume(
 ): Promise<string> {
   const lower = fileName.toLowerCase();
   if (lower.endsWith(".pdf")) {
+    // Import internal lib directly to avoid pdf-parse's index.js test fixture read bug
+    const pdfParseModule = await import("pdf-parse/lib/pdf-parse.js");
+    const pdfParse = pdfParseModule.default || pdfParseModule;
     const result = await pdfParse(buffer);
     return (result.text || "").trim();
   }

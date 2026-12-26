@@ -1,27 +1,6 @@
 import type { Metadata, Viewport } from "next";
-import { Inter, Noto_Sans_JP, Noto_Sans_Tamil } from "next/font/google";
 import { AppProvider } from "@/components/providers/app-provider";
 import "./globals.css";
-
-const inter = Inter({
-  subsets: ["latin"],
-  variable: "--font-inter",
-  display: "swap",
-});
-
-const notoSansJP = Noto_Sans_JP({
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
-  variable: "--font-noto-sans-jp",
-  display: "swap",
-});
-
-const notoSansTamil = Noto_Sans_Tamil({
-  subsets: ["latin", "tamil"],
-  weight: ["400", "500", "600"],
-  variable: "--font-noto-sans-tamil",
-  display: "swap",
-});
 
 export const metadata: Metadata = {
   title: "Benkyo Nakama (勉強仲間) — AI Japanese Speaking Partner",
@@ -65,12 +44,14 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html
-      lang="en"
-      suppressHydrationWarning
-      className={`${inter.variable} ${notoSansJP.variable} ${notoSansTamil.variable}`}
-    >
+    <html lang="en" suppressHydrationWarning>
       <head>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
+        <link
+          href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;600;700&family=Noto+Sans+Tamil:wght@400;500;600&display=swap"
+          rel="stylesheet"
+        />
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
       </head>
       <body className="min-h-screen antialiased bg-app text-ink">

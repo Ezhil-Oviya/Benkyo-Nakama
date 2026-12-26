@@ -35,10 +35,11 @@ export async function getCurrentUser(): Promise<PublicUser | null> {
 }
 
 export function setLocalSessionCookie(response: NextResponse, token: string): void {
+  const isHttps = process.env.NEXT_PUBLIC_APP_URL?.startsWith("https://") ?? false;
   response.cookies.set(SESSION_COOKIE.name, token, {
     httpOnly: true,
     sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
+    secure: isHttps,
     path: "/",
     maxAge: SESSION_COOKIE.maxAge,
   });
