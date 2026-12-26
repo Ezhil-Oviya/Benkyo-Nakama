@@ -24,6 +24,14 @@ import { useApp } from "@/components/providers/app-provider";
 import { useTTS } from "@/hooks/use-tts";
 import { useVoiceRecorder } from "@/hooks/use-voice-recorder";
 import { formatDetectedLanguageLabel } from "@/lib/japanese/language-detect";
+import {
+  cacheConversations,
+  cacheMessages,
+  getCachedConversations,
+  getCachedMessagesForConversation,
+  getMeta,
+  setMeta,
+} from "@/lib/offline/offline-db";
 import type {
   ConversationMessageRecord,
   ConversationMode,
@@ -77,19 +85,40 @@ export function SpeakingStudio({
 
   const loadConversations = useCallback(async () => {
     try {
+      if (!navigator.onLine) {
+        setConversations(await getCachedConversations());
+        return;
+      }
       const res = await fetch("/api/conversations", { cache: "no-store" });
       if (res.ok) {
         const data = (await res.json()) as { conversations: ConversationRecord[] };
         setConversations(data.conversations);
+        await cacheConversations(data.conversations);
+      } else {
+        setConversations(await getCachedConversations());
       }
     } catch {
-      // ignore offline
+      setConversations(await getCachedConversations());
     }
   }, []);
 
   const loadConversation = useCallback(async (id: string) => {
     setLoadingConv(true);
     try {
+      if (!navigator.onLine) {
+        const [allConvs, cachedMsgs] = await Promise.all([
+          getCachedConversations(),
+          getCachedMessagesForConversation(id),
+        ]);
+        const found = allConvs.find((c) => c.id === id) || null;
+        if (found) {
+          setConversation(found);
+          setMessages(cachedMsgs);
+          if (found.topic) setTopic(found.topic);
+          setMode(found.conversationMode);
+        }
+        return;
+      }
       const res = await fetch(`/api/conversations/${id}`, { cache: "no-store" });
       if (res.ok) {
         const data = (await res.json()) as {
@@ -100,11 +129,24 @@ export function SpeakingStudio({
         setMessages(data.messages);
         if (data.conversation.topic) setTopic(data.conversation.topic);
         setMode(data.conversation.conversationMode);
+        await cacheMessages(data.messages);
       }
     } finally {
       setLoadingConv(false);
     }
   }, []);
+
+  // Restore unsent speaking draft automatically
+  useEffect(() => {
+    getMeta<string>("speaking_draft").then((draft) => {
+      if (draft && !manualInput) setManualInput(draft);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    setMeta("speaking_draft", manualInput).catch(() => undefined);
+  }, [manualInput]);
 
   useEffect(() => {
     loadConversations();

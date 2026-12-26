@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Sparkles } from "lucide-react";
 import { AppShell } from "@/components/layout/app-shell";
 import { FuriganaText } from "@/components/japanese/furigana-text";
+import { cacheGrammar, getCachedGrammar } from "@/lib/offline/offline-db";
 import type { GrammarAnalysisRecord } from "@/types/domain";
 
 export default function GrammarPage() {
@@ -13,14 +14,33 @@ export default function GrammarPage() {
   const [selectedCat, setSelectedCat] = useState("all");
 
   useEffect(() => {
+    const loadOffline = async () => {
+      const cached = await getCachedGrammar();
+      setAnalyses(cached);
+      const counts: Record<string, number> = {};
+      for (const item of cached) {
+        counts[item.mistakeCategory] = (counts[item.mistakeCategory] || 0) + 1;
+      }
+      setCategoryCounts(counts);
+    };
+
+    if (!navigator.onLine) {
+      loadOffline();
+      return;
+    }
+
     fetch("/api/grammar", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (data) {
-          setAnalyses(data.analyses || []);
+      .then(async (data) => {
+        if (data?.analyses) {
+          setAnalyses(data.analyses);
           setCategoryCounts(data.summary?.categoryCounts || {});
+          await cacheGrammar(data.analyses);
+        } else {
+          await loadOffline();
         }
-      });
+      })
+      .catch(loadOffline);
   }, []);
 
   const filtered =

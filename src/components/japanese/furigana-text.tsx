@@ -33,7 +33,7 @@ export function FuriganaText({
       setResolvedSegments(segments);
       return;
     }
-    if (!shouldShow || !autoAnalyze || !/[\u4E00-\u9FFF]/.test(text)) {
+    if (!shouldShow || !autoAnalyze || !/[\u4E00-\u9FFF]/.test(text) || !navigator.onLine) {
       return;
     }
     const cached = analysisCache.get(text);

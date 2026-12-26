@@ -2,6 +2,16 @@
 
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 import type { IntegrationStatus } from "@/lib/config/env";
+import {
+  clearOfflineUser,
+  enqueueOfflineMutation,
+  flushOfflineOutbox,
+  getMeta,
+  getOutboxItems,
+  loadOfflineUser,
+  saveOfflineUser,
+  warmOfflineCache,
+} from "@/lib/offline/offline-db";
 import type { PublicUser, ThemeMode, UserPreferences } from "@/types/domain";
 
 interface AppContextValue {
@@ -9,6 +19,10 @@ interface AppContextValue {
   loadingUser: boolean;
   integrations: IntegrationStatus | null;
   isOnline: boolean;
+  isOfflineSession: boolean;
+  pendingSyncCount: number;
+  isSyncing: boolean;
+  lastSyncedAt: string | null;
   theme: ThemeMode;
   resolvedTheme: "light" | "dark";
   furiganaEnabled: boolean;
@@ -17,6 +31,14 @@ interface AppContextValue {
   updatePreferences: (patch: Partial<UserPreferences>) => Promise<void>;
   setUserDirect: (user: PublicUser | null) => void;
   setTheme: (theme: ThemeMode) => void;
+  refreshPendingCount: () => Promise<void>;
+  syncNow: () => Promise<{ synced: number; failed: number; remaining: number }>;
+  prepareOffline: () => Promise<{
+    cachedRoutes: number;
+    vocabularyCount: number;
+    grammarCount: number;
+    conversationCount: number;
+  }>;
 }
 
 const AppContext = createContext<AppContextValue | null>(null);
@@ -39,6 +61,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [loadingUser, setLoadingUser] = useState(true);
   const [integrations, setIntegrations] = useState<IntegrationStatus | null>(null);
   const [isOnline, setIsOnline] = useState(true);
+  const [isOfflineSession, setIsOfflineSession] = useState(false);
+  const [pendingSyncCount, setPendingSyncCount] = useState(0);
+  const [isSyncing, setIsSyncing] = useState(false);
+  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
   const [theme, setThemeState] = useState<ThemeMode>("system");
   const [resolvedTheme, setResolvedTheme] = useState<"light" | "dark">("light");
 
@@ -47,24 +73,97 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setResolvedTheme(applyThemeClass(next));
   }, []);
 
+  const setUserDirect = useCallback((next: PublicUser | null) => {
+    setUser(next);
+    if (next) {
+      setIsOfflineSession(false);
+      saveOfflineUser(next).catch(() => undefined);
+    } else {
+      clearOfflineUser().catch(() => undefined);
+    }
+  }, []);
+
+  const refreshPendingCount = useCallback(async () => {
+    const items = await getOutboxItems();
+    setPendingSyncCount(items.length);
+  }, []);
+
   const refreshUser = useCallback(async () => {
     try {
       const res = await fetch("/api/auth/me", { cache: "no-store" });
       if (res.ok) {
         const data = (await res.json()) as { user: PublicUser };
         setUser(data.user);
+        setIsOfflineSession(false);
+        await saveOfflineUser(data.user);
         if (data.user.preferences?.theme) {
           setThemeState(data.user.preferences.theme);
           setResolvedTheme(applyThemeClass(data.user.preferences.theme));
         }
         return data.user;
       }
+      // Explicit 401 while online means genuinely signed out
+      if (res.status === 401 && navigator.onLine) {
+        setUser(null);
+        await clearOfflineUser();
+        return null;
+      }
+      // Fallback to cached offline profile if service returned 503/offline
+      const cached = await loadOfflineUser();
+      if (cached) {
+        setUser(cached);
+        setIsOfflineSession(true);
+        if (cached.preferences?.theme) {
+          setThemeState(cached.preferences.theme);
+          setResolvedTheme(applyThemeClass(cached.preferences.theme));
+        }
+        return cached;
+      }
       setUser(null);
       return null;
     } catch {
+      // Network failure (offline): restore cached user so app works offline!
+      const cached = await loadOfflineUser();
+      if (cached) {
+        setUser(cached);
+        setIsOfflineSession(true);
+        if (cached.preferences?.theme) {
+          setThemeState(cached.preferences.theme);
+          setResolvedTheme(applyThemeClass(cached.preferences.theme));
+        }
+        return cached;
+      }
       return null;
     } finally {
       setLoadingUser(false);
+    }
+  }, []);
+
+  const syncNow = useCallback(async () => {
+    setIsSyncing(true);
+    try {
+      const result = await flushOfflineOutbox();
+      setPendingSyncCount(result.remaining);
+      if (navigator.onLine) {
+        await refreshUser();
+        const synced = new Date().toISOString();
+        setLastSyncedAt(synced);
+      }
+      return result;
+    } finally {
+      setIsSyncing(false);
+    }
+  }, [refreshUser]);
+
+  const prepareOffline = useCallback(async () => {
+    setIsSyncing(true);
+    try {
+      const result = await warmOfflineCache();
+      const ts = await getMeta<string>("last_full_offline_sync");
+      setLastSyncedAt(ts);
+      return result;
+    } finally {
+      setIsSyncing(false);
     }
   }, []);
 
@@ -73,12 +172,24 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (patch.theme) {
         setTheme(patch.theme);
       }
-      setUser((prev) =>
-        prev
-          ? { ...prev, preferences: { ...prev.preferences, ...patch } }
-          : prev
-      );
+      let nextUser: PublicUser | null = null;
+      setUser((prev) => {
+        if (!prev) return prev;
+        nextUser = { ...prev, preferences: { ...prev.preferences, ...patch } };
+        saveOfflineUser(nextUser).catch(() => undefined);
+        return nextUser;
+      });
       if (!user) return;
+      if (!navigator.onLine) {
+        await enqueueOfflineMutation({
+          method: "PATCH",
+          url: "/api/auth/me",
+          body: { preferences: patch },
+          description: "Update user preferences",
+        });
+        await refreshPendingCount();
+        return;
+      }
       try {
         const res = await fetch("/api/auth/me", {
           method: "PATCH",
@@ -88,16 +199,30 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (res.ok) {
           const data = (await res.json()) as { user: PublicUser };
           setUser(data.user);
+          await saveOfflineUser(data.user);
+        } else if (res.status === 503) {
+          await enqueueOfflineMutation({
+            method: "PATCH",
+            url: "/api/auth/me",
+            body: { preferences: patch },
+            description: "Update user preferences",
+          });
+          await refreshPendingCount();
         }
       } catch {
-        // Keep optimistic UI state for current session
+        await enqueueOfflineMutation({
+          method: "PATCH",
+          url: "/api/auth/me",
+          body: { preferences: patch },
+          description: "Update user preferences",
+        });
+        await refreshPendingCount();
       }
     },
-    [setTheme, user]
+    [refreshPendingCount, setTheme, user]
   );
 
   useEffect(() => {
-    // Load theme from localStorage before/alongside user fetch
     try {
       const saved = localStorage.getItem("bn_theme") as ThemeMode | null;
       if (saved === "light" || saved === "dark" || saved === "system") {
@@ -110,31 +235,61 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setResolvedTheme(applyThemeClass("system"));
     }
 
-    refreshUser();
+    refreshUser().then((u) => {
+      if (u && navigator.onLine) {
+        // Silently warm offline cache in background after login/startup
+        getMeta<string>("last_full_offline_sync").then((ts) => {
+          setLastSyncedAt(ts);
+          const stale = !ts || Date.now() - new Date(ts).getTime() > 1000 * 60 * 30;
+          if (stale) {
+            warmOfflineCache()
+              .then(() => setLastSyncedAt(new Date().toISOString()))
+              .catch(() => undefined);
+          }
+        });
+      }
+    });
+
+    refreshPendingCount();
+
     fetch("/api/integrations", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
-      .then((data) => setIntegrations(data))
+      .then((data) => {
+        if (data) setIntegrations(data);
+      })
       .catch(() => undefined);
 
-    // Online/offline listeners
     setIsOnline(navigator.onLine);
-    const onOnline = () => setIsOnline(true);
+    const onOnline = () => {
+      setIsOnline(true);
+      setIsOfflineSession(false);
+      // Automatically flush queued offline edits when reconnected!
+      flushOfflineOutbox()
+        .then((res) => {
+          setPendingSyncCount(res.remaining);
+          if (res.synced > 0) refreshUser();
+        })
+        .catch(() => undefined);
+    };
     const onOffline = () => setIsOnline(false);
     window.addEventListener("online", onOnline);
     window.addEventListener("offline", onOffline);
 
-    // Register service worker for PWA
     if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("/sw.js").catch(() => undefined);
+      navigator.serviceWorker
+        .register("/sw.js")
+        .then((reg) => {
+          reg.update().catch(() => undefined);
+        })
+        .catch(() => undefined);
     }
 
     return () => {
       window.removeEventListener("online", onOnline);
       window.removeEventListener("offline", onOffline);
     };
-  }, [refreshUser]);
+  }, [refreshPendingCount, refreshUser]);
 
-  // Listen to OS color scheme changes when theme is "system"
   useEffect(() => {
     if (theme !== "system") return;
     const mq = window.matchMedia("(prefers-color-scheme: dark)");
@@ -153,14 +308,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         loadingUser,
         integrations,
         isOnline,
+        isOfflineSession,
+        pendingSyncCount,
+        isSyncing,
+        lastSyncedAt,
         theme,
         resolvedTheme,
         furiganaEnabled,
         voiceOutputEnabled,
         refreshUser,
         updatePreferences,
-        setUserDirect: setUser,
+        setUserDirect,
         setTheme,
+        refreshPendingCount,
+        syncNow,
+        prepareOffline,
       }}
     >
       {children}

@@ -7,6 +7,11 @@ import { useRouter } from "next/navigation";
 import { AppShell } from "@/components/layout/app-shell";
 import { FuriganaText } from "@/components/japanese/furigana-text";
 import { formatDetectedLanguageLabel } from "@/lib/japanese/language-detect";
+import {
+  cacheMessages,
+  getCachedConversations,
+  getCachedMessagesForConversation,
+} from "@/lib/offline/offline-db";
 import type { ConversationMessageRecord, ConversationRecord } from "@/types/domain";
 
 export default function ConversationDetailPage({
@@ -20,14 +25,33 @@ export default function ConversationDetailPage({
   const [messages, setMessages] = useState<ConversationMessageRecord[]>([]);
 
   useEffect(() => {
+    const loadOffline = async () => {
+      const [all, msgs] = await Promise.all([
+        getCachedConversations(),
+        getCachedMessagesForConversation(id),
+      ]);
+      const found = all.find((c) => c.id === id) || null;
+      if (found) setConv(found);
+      setMessages(msgs);
+    };
+
+    if (!navigator.onLine) {
+      loadOffline();
+      return;
+    }
+
     fetch(`/api/conversations/${id}`, { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (data) {
+      .then(async (data) => {
+        if (data?.conversation) {
           setConv(data.conversation);
-          setMessages(data.messages);
+          setMessages(data.messages || []);
+          await cacheMessages(data.messages || []);
+        } else {
+          await loadOffline();
         }
-      });
+      })
+      .catch(loadOffline);
   }, [id]);
 
   const handleDelete = async () => {

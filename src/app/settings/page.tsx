@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Check, Loader2, Shield, Trash2 } from "lucide-react";
+import { Check, CloudOff, Download, Loader2, RefreshCw, Shield, Trash2 } from "lucide-react";
 import { AppShell } from "@/components/layout/app-shell";
 import { useApp } from "@/components/providers/app-provider";
 import type {
@@ -15,9 +15,23 @@ import type {
 
 export default function SettingsPage() {
   const router = useRouter();
-  const { user, integrations, theme, updatePreferences, refreshUser, setUserDirect } = useApp();
+  const {
+    user,
+    integrations,
+    isOnline,
+    pendingSyncCount,
+    isSyncing,
+    lastSyncedAt,
+    syncNow,
+    prepareOffline,
+    theme,
+    updatePreferences,
+    refreshUser,
+    setUserDirect,
+  } = useApp();
   const [jpVoices, setJpVoices] = useState<string[]>([]);
   const [savingMsg, setSavingMsg] = useState<string | null>(null);
+  const [offlineStatusMsg, setOfflineStatusMsg] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
@@ -265,6 +279,74 @@ export default function SettingsPage() {
               </select>
             </div>
           </div>
+        </section>
+
+        {/* Offline Mode & Sync */}
+        <section className="surface-card p-5 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <CloudOff className="w-4 h-4 text-accent" />
+              <h2 className="text-sm font-semibold">Offline Access &amp; Sync</h2>
+            </div>
+            <span
+              className={`px-2 py-0.5 rounded-full text-[10px] font-medium ${
+                isOnline ? "bg-ok-bg text-ok" : "bg-warn-bg text-warn"
+              }`}
+            >
+              {isOnline ? "Online" : "Offline"}
+            </span>
+          </div>
+          <p className="text-xs text-ink-secondary leading-relaxed">
+            Download app pages and your saved vocabulary, kanji progress, grammar notes, and
+            recent conversations to this device so you can study without internet. Edits made
+            offline sync automatically when you reconnect. Note: cloud AI replies and server STT
+            still require a network connection.
+          </p>
+          <div className="flex flex-wrap items-center gap-3 text-xs text-ink-muted">
+            <span>
+              Last synced:{" "}
+              {lastSyncedAt ? new Date(lastSyncedAt).toLocaleString() : "Not yet downloaded"}
+            </span>
+            <span>Pending changes: {pendingSyncCount}</span>
+          </div>
+          <div className="flex flex-wrap gap-2.5 pt-1">
+            <button
+              type="button"
+              disabled={!isOnline || isSyncing}
+              onClick={async () => {
+                setOfflineStatusMsg(null);
+                const result = await prepareOffline();
+                setOfflineStatusMsg(
+                  `Cached ${result.cachedRoutes} pages, ${result.vocabularyCount} words, ${result.grammarCount} grammar notes, and ${result.conversationCount} conversations.`
+                );
+              }}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-lavender border border-line-lavender text-ink text-xs font-medium disabled:opacity-50 cursor-pointer"
+            >
+              {isSyncing ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin text-accent" />
+              ) : (
+                <Download className="w-3.5 h-3.5 text-accent" />
+              )}
+              Download for offline use
+            </button>
+            {pendingSyncCount > 0 && (
+              <button
+                type="button"
+                disabled={!isOnline || isSyncing}
+                onClick={async () => {
+                  const res = await syncNow();
+                  setOfflineStatusMsg(`Synced ${res.synced} change(s). ${res.remaining} remaining.`);
+                }}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-pink border border-line-pink text-ink text-xs font-medium disabled:opacity-50 cursor-pointer"
+              >
+                <RefreshCw className="w-3.5 h-3.5 text-accent-pink" />
+                Sync pending changes
+              </button>
+            )}
+          </div>
+          {offlineStatusMsg && (
+            <p className="text-xs text-ok font-medium pt-1">{offlineStatusMsg}</p>
+          )}
         </section>
 
         {/* Connected Integrations Status (no secrets exposed!) */}

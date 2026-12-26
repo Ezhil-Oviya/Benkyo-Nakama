@@ -13,6 +13,8 @@ import {
   YAxis,
 } from "recharts";
 import { AppShell } from "@/components/layout/app-shell";
+import { useApp } from "@/components/providers/app-provider";
+import { buildOfflineProgressSnapshot, setMeta } from "@/lib/offline/offline-db";
 import type { ProficiencyProfile } from "@/types/domain";
 
 interface ProgressData {
@@ -40,13 +42,32 @@ interface ProgressData {
 }
 
 export default function ProgressPage() {
+  const { user } = useApp();
   const [data, setData] = useState<ProgressData | null>(null);
 
   useEffect(() => {
+    const loadOffline = async () => {
+      const snap = (await buildOfflineProgressSnapshot(user)) as unknown as ProgressData;
+      setData(snap);
+    };
+
+    if (!navigator.onLine) {
+      loadOffline();
+      return;
+    }
+
     fetch("/api/progress", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
-      .then((json) => setData(json));
-  }, []);
+      .then(async (json) => {
+        if (json) {
+          setData(json);
+          await setMeta("progress_snapshot", json);
+        } else {
+          await loadOffline();
+        }
+      })
+      .catch(loadOffline);
+  }, [user]);
 
   const grammarData = Object.entries(data?.grammarCategories || {}).map(([category, count]) => ({
     category: category.replace(/_/g, " "),

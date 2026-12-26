@@ -5,7 +5,15 @@ import Link from "next/link";
 import { ArrowLeft, Check, RotateCcw, Volume2 } from "lucide-react";
 import { AppShell } from "@/components/layout/app-shell";
 import { FuriganaText } from "@/components/japanese/furigana-text";
+import { useApp } from "@/components/providers/app-provider";
 import { useTTS } from "@/hooks/use-tts";
+import { lookupKanji } from "@/lib/japanese/kanji-data";
+import {
+  enqueueOfflineMutation,
+  getCachedUserKanji,
+  getCachedVocabulary,
+  putCachedUserKanji,
+} from "@/lib/offline/offline-db";
 import type { KanjiEntry, KanjiFamiliarityStatus, UserKanjiRecord, VocabularyRecord } from "@/types/domain";
 
 export default function KanjiDetailPage({
@@ -15,35 +23,94 @@ export default function KanjiDetailPage({
 }) {
   const { char } = use(params);
   const decoded = decodeURIComponent(char);
+  const { user, refreshPendingCount } = useApp();
   const tts = useTTS();
 
-  const [entry, setEntry] = useState<KanjiEntry | null>(null);
+  const [entry, setEntry] = useState<KanjiEntry | null>(lookupKanji(decoded));
   const [userProgress, setUserProgress] = useState<UserKanjiRecord | null>(null);
   const [userVocab, setUserVocab] = useState<VocabularyRecord[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    const loadOffline = async () => {
+      setEntry(lookupKanji(decoded));
+      const [prog, vocab] = await Promise.all([getCachedUserKanji(), getCachedVocabulary()]);
+      setUserProgress(prog.find((k) => k.kanjiChar === decoded) || null);
+      setUserVocab(vocab.filter((v) => v.word.includes(decoded)));
+    };
+
+    if (!navigator.onLine) {
+      loadOffline().finally(() => setLoading(false));
+      return;
+    }
+
     fetch(`/api/kanji/${encodeURIComponent(decoded)}`, { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
+      .then(async (data) => {
         if (data) {
-          setEntry(data.entry);
+          setEntry(data.entry || lookupKanji(decoded));
           setUserProgress(data.userProgress);
           setUserVocab(data.userVocabulary || []);
+          if (data.userProgress) await putCachedUserKanji(data.userProgress);
+        } else {
+          await loadOffline();
         }
       })
+      .catch(loadOffline)
       .finally(() => setLoading(false));
   }, [decoded]);
 
   const updateStatus = async (familiarityStatus: KanjiFamiliarityStatus) => {
-    const res = await fetch(`/api/kanji/${encodeURIComponent(decoded)}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ familiarityStatus }),
-    });
-    if (res.ok) {
-      const data = await res.json();
-      setUserProgress(data.userProgress);
+    const now = new Date().toISOString();
+    const optimistic: UserKanjiRecord = userProgress
+      ? {
+          ...userProgress,
+          familiarityStatus,
+          revisionHistory: [...userProgress.revisionHistory, { date: now, status: familiarityStatus }],
+          updatedAt: now,
+        }
+      : {
+          id: `offline-${decoded}`,
+          userId: user?.id || "offline",
+          kanjiChar: decoded,
+          familiarityStatus,
+          encounterCount: 1,
+          revisionHistory: [{ date: now, status: familiarityStatus }],
+          updatedAt: now,
+        };
+    setUserProgress(optimistic);
+    await putCachedUserKanji(optimistic);
+
+    if (!navigator.onLine) {
+      await enqueueOfflineMutation({
+        method: "PATCH",
+        url: `/api/kanji/${encodeURIComponent(decoded)}`,
+        body: { familiarityStatus },
+        description: `Mark kanji ${decoded} as ${familiarityStatus}`,
+      });
+      await refreshPendingCount();
+      return;
+    }
+
+    try {
+      const res = await fetch(`/api/kanji/${encodeURIComponent(decoded)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ familiarityStatus }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setUserProgress(data.userProgress);
+        if (data.userProgress) await putCachedUserKanji(data.userProgress);
+      }
+    } catch {
+      await enqueueOfflineMutation({
+        method: "PATCH",
+        url: `/api/kanji/${encodeURIComponent(decoded)}`,
+        body: { familiarityStatus },
+        description: `Mark kanji ${decoded} as ${familiarityStatus}`,
+      });
+      await refreshPendingCount();
     }
   };
 

@@ -4,6 +4,9 @@ import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { Search } from "lucide-react";
 import { AppShell } from "@/components/layout/app-shell";
+import { UNIQUE_KANJI_CATALOG } from "@/lib/japanese/kanji-data";
+import { extractUniqueKanji } from "@/lib/japanese/language-detect";
+import { cacheUserKanji, getCachedUserKanji, getCachedVocabulary } from "@/lib/offline/offline-db";
 import type { KanjiEntry, UserKanjiRecord } from "@/types/domain";
 
 interface CatalogItem extends KanjiEntry {
@@ -23,17 +26,76 @@ export default function KanjiPage() {
   const [query, setQuery] = useState("");
   const [level, setLevel] = useState("all");
 
-  const load = useCallback(async () => {
-    const qs = new URLSearchParams();
-    if (query.trim()) qs.set("q", query.trim());
-    if (level !== "all") qs.set("level", level);
-    const res = await fetch(`/api/kanji?${qs.toString()}`, { cache: "no-store" });
-    if (res.ok) {
-      const data = await res.json();
-      setKanji(data.kanji || []);
-      setExtra(data.encounteredExtra || []);
+  const loadOfflineCatalog = useCallback(async () => {
+    const [progressList, vocabList] = await Promise.all([
+      getCachedUserKanji(),
+      getCachedVocabulary(),
+    ]);
+    const progressMap = new Map(progressList.map((p) => [p.kanjiChar, p]));
+    const vocabMap = new Map<string, Array<{ id: string; word: string; reading: string; meaning: string }>>();
+    for (const v of vocabList) {
+      for (const ch of extractUniqueKanji(v.word)) {
+        const list = vocabMap.get(ch) || [];
+        list.push({ id: v.id, word: v.word, reading: v.reading, meaning: v.meaning });
+        vocabMap.set(ch, list);
+      }
     }
+    const q = query.trim().toLowerCase();
+    let list: CatalogItem[] = UNIQUE_KANJI_CATALOG.map((entry) => ({
+      ...entry,
+      userProgress: progressMap.get(entry.character) || null,
+      userVocabulary: vocabMap.get(entry.character) || [],
+    }));
+    if (level !== "all") list = list.filter((k) => k.jlptLevel === level);
+    if (q) {
+      list = list.filter(
+        (k) =>
+          k.character.includes(q) ||
+          k.meaning.toLowerCase().includes(q) ||
+          k.onyomi.some((o) => o.toLowerCase().includes(q)) ||
+          k.kunyomi.some((ku) => ku.toLowerCase().includes(q))
+      );
+    }
+    setKanji(list);
+    const catalogChars = new Set(UNIQUE_KANJI_CATALOG.map((k) => k.character));
+    setExtra(
+      progressList
+        .filter((uk) => !catalogChars.has(uk.kanjiChar))
+        .map((uk) => ({
+          character: uk.kanjiChar,
+          userProgress: uk,
+          userVocabulary: vocabMap.get(uk.kanjiChar) || [],
+        }))
+    );
   }, [level, query]);
+
+  const load = useCallback(async () => {
+    if (!navigator.onLine) {
+      await loadOfflineCatalog();
+      return;
+    }
+    try {
+      const qs = new URLSearchParams();
+      if (query.trim()) qs.set("q", query.trim());
+      if (level !== "all") qs.set("level", level);
+      const res = await fetch(`/api/kanji?${qs.toString()}`, { cache: "no-store" });
+      if (res.ok) {
+        const data = await res.json();
+        setKanji(data.kanji || []);
+        setExtra(data.encounteredExtra || []);
+        if (level === "all" && !query.trim()) {
+          const allProg: UserKanjiRecord[] = [];
+          for (const k of data.kanji || []) if (k.userProgress) allProg.push(k.userProgress);
+          for (const e of data.encounteredExtra || []) if (e.userProgress) allProg.push(e.userProgress);
+          await cacheUserKanji(allProg);
+        }
+        return;
+      }
+      await loadOfflineCatalog();
+    } catch {
+      await loadOfflineCatalog();
+    }
+  }, [level, loadOfflineCatalog, query]);
 
   useEffect(() => {
     load();

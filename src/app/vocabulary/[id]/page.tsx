@@ -15,7 +15,16 @@ import {
 } from "lucide-react";
 import { AppShell } from "@/components/layout/app-shell";
 import { FuriganaText } from "@/components/japanese/furigana-text";
+import { useApp } from "@/components/providers/app-provider";
 import { useTTS } from "@/hooks/use-tts";
+import { computeConjugations } from "@/lib/japanese/conjugation";
+import { extractUniqueKanji } from "@/lib/japanese/language-detect";
+import {
+  deleteCachedVocabularyItem,
+  enqueueOfflineMutation,
+  getCachedVocabulary,
+  putCachedVocabularyItem,
+} from "@/lib/offline/offline-db";
 import type { FamiliarityStatus, VocabularyContextRecord, VocabularyRecord } from "@/types/domain";
 
 export default function VocabularyDetailPage({
@@ -25,6 +34,7 @@ export default function VocabularyDetailPage({
 }) {
   const { id } = use(params);
   const router = useRouter();
+  const { refreshPendingCount } = useApp();
   const tts = useTTS();
 
   const [item, setItem] = useState<VocabularyRecord | null>(null);
@@ -35,31 +45,83 @@ export default function VocabularyDetailPage({
   const [enrichError, setEnrichError] = useState<string | null>(null);
 
   useEffect(() => {
+    const loadFromOffline = async () => {
+      const list = await getCachedVocabulary();
+      const found = list.find((v) => v.id === id);
+      if (found) {
+        const conj = found.details?.conjugations || computeConjugations(found.baseForm || found.word, found.partOfSpeech);
+        setItem({
+          ...found,
+          details: { ...(found.details || {}), ...(conj ? { conjugations: conj } : {}) },
+        });
+        setKanji(extractUniqueKanji(found.word));
+      }
+    };
+
+    if (!navigator.onLine) {
+      loadFromOffline().finally(() => setLoading(false));
+      return;
+    }
+
     fetch(`/api/vocabulary/${id}`, { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (data) {
+      .then(async (data) => {
+        if (data?.item) {
           setItem(data.item);
           setContexts(data.contexts || []);
           setKanji(data.kanji || []);
+          await putCachedVocabularyItem(data.item);
+        } else {
+          await loadFromOffline();
         }
       })
+      .catch(loadFromOffline)
       .finally(() => setLoading(false));
   }, [id]);
 
   const updateStatus = async (familiarityStatus: FamiliarityStatus) => {
-    const res = await fetch(`/api/vocabulary/${id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ familiarityStatus }),
-    });
-    if (res.ok) {
-      const data = (await res.json()) as { item: VocabularyRecord };
-      setItem(data.item);
+    if (item) {
+      const optimistic = { ...item, familiarityStatus };
+      setItem(optimistic);
+      await putCachedVocabularyItem(optimistic);
+    }
+    if (!navigator.onLine) {
+      await enqueueOfflineMutation({
+        method: "PATCH",
+        url: `/api/vocabulary/${id}`,
+        body: { familiarityStatus },
+        description: `Update vocabulary status to ${familiarityStatus}`,
+      });
+      await refreshPendingCount();
+      return;
+    }
+    try {
+      const res = await fetch(`/api/vocabulary/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ familiarityStatus }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as { item: VocabularyRecord };
+        setItem(data.item);
+        await putCachedVocabularyItem(data.item);
+      }
+    } catch {
+      await enqueueOfflineMutation({
+        method: "PATCH",
+        url: `/api/vocabulary/${id}`,
+        body: { familiarityStatus },
+        description: `Update vocabulary status to ${familiarityStatus}`,
+      });
+      await refreshPendingCount();
     }
   };
 
   const handleEnrich = async () => {
+    if (!navigator.onLine) {
+      setEnrichError("You are offline. Generating new AI usage notes requires an internet connection.");
+      return;
+    }
     setEnriching(true);
     setEnrichError(null);
     try {
@@ -70,6 +132,7 @@ export default function VocabularyDetailPage({
         return;
       }
       setItem(data.item);
+      await putCachedVocabularyItem(data.item);
     } catch {
       setEnrichError("Network error while requesting usage details.");
     } finally {
@@ -78,7 +141,18 @@ export default function VocabularyDetailPage({
   };
 
   const handleDelete = async () => {
-    await fetch(`/api/vocabulary/${id}`, { method: "DELETE" });
+    await deleteCachedVocabularyItem(id);
+    if (!navigator.onLine) {
+      await enqueueOfflineMutation({
+        method: "DELETE",
+        url: `/api/vocabulary/${id}`,
+        description: "Delete vocabulary word",
+      });
+      await refreshPendingCount();
+      router.push("/vocabulary");
+      return;
+    }
+    await fetch(`/api/vocabulary/${id}`, { method: "DELETE" }).catch(() => undefined);
     router.push("/vocabulary");
   };
 

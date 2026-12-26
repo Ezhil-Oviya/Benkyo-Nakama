@@ -57,6 +57,9 @@ export function AppShell({
     user,
     loadingUser,
     isOnline,
+    pendingSyncCount,
+    isSyncing,
+    syncNow,
     resolvedTheme,
     furiganaEnabled,
     voiceOutputEnabled,
@@ -277,6 +280,22 @@ export function AppShell({
                 <WifiOff className="w-3 h-3" />
                 Offline
               </span>
+            )}
+
+            {pendingSyncCount > 0 && (
+              <button
+                type="button"
+                disabled={!isOnline || isSyncing}
+                onClick={() => syncNow()}
+                title={
+                  isOnline
+                    ? "Sync queued offline changes now"
+                    : "Changes saved locally — will sync when online"
+                }
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium bg-lavender text-ink border border-line-lavender cursor-pointer disabled:opacity-70"
+              >
+                {isSyncing ? "Syncing..." : `${pendingSyncCount} pending`}
+              </button>
             )}
 
             {/* Global Furigana Toggle */}

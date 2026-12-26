@@ -15,8 +15,16 @@ import {
 } from "lucide-react";
 import { AppShell } from "@/components/layout/app-shell";
 import { FuriganaText } from "@/components/japanese/furigana-text";
+import { useApp } from "@/components/providers/app-provider";
 import { useTTS } from "@/hooks/use-tts";
+import { computeConjugations } from "@/lib/japanese/conjugation";
 import { extractUniqueKanji } from "@/lib/japanese/language-detect";
+import {
+  cacheVocabularyList,
+  enqueueOfflineMutation,
+  getCachedVocabulary,
+  putCachedVocabularyItem,
+} from "@/lib/offline/offline-db";
 import type { FamiliarityStatus, JLPTLevel, VocabularyRecord } from "@/types/domain";
 
 const STATUS_TABS: Array<{ id: string; label: string }> = [
@@ -38,9 +46,11 @@ const STATUS_STYLE: Record<FamiliarityStatus, string> = {
 
 function VocabularyInner() {
   const params = useSearchParams();
+  const { user, refreshPendingCount } = useApp();
   const tts = useTTS();
   const [items, setItems] = useState<VocabularyRecord[]>([]);
   const [loading, setLoading] = useState(true);
+  const [usingCache, setUsingCache] = useState(false);
   const [statusFilter, setStatusFilter] = useState("all");
   const [search, setSearch] = useState(params.get("q") || "");
   const [showAdd, setShowAdd] = useState(false);
@@ -55,59 +65,178 @@ function VocabularyInner() {
   const [exampleEn, setExampleEn] = useState("");
   const [saveError, setSaveError] = useState<string | null>(null);
 
+  const filterLocal = useCallback(
+    (list: VocabularyRecord[]) => {
+      const q = search.trim().toLowerCase();
+      return list.filter((v) => {
+        if (statusFilter !== "all" && v.familiarityStatus !== statusFilter) return false;
+        if (
+          q &&
+          !v.word.toLowerCase().includes(q) &&
+          !v.reading.toLowerCase().includes(q) &&
+          !v.meaning.toLowerCase().includes(q)
+        ) {
+          return false;
+        }
+        return true;
+      });
+    },
+    [search, statusFilter]
+  );
+
   const load = useCallback(async () => {
     setLoading(true);
     try {
       const qs = new URLSearchParams();
       if (statusFilter !== "all") qs.set("status", statusFilter);
       if (search.trim()) qs.set("q", search.trim());
-      const res = await fetch(`/api/vocabulary?${qs.toString()}`, { cache: "no-store" });
-      if (res.ok) {
-        const data = (await res.json()) as { vocabulary: VocabularyRecord[] };
-        setItems(data.vocabulary);
+      if (navigator.onLine) {
+        const res = await fetch(`/api/vocabulary?${qs.toString()}`, { cache: "no-store" });
+        if (res.ok) {
+          const data = (await res.json()) as { vocabulary: VocabularyRecord[] };
+          setItems(data.vocabulary);
+          setUsingCache(false);
+          // Cache full unfiltered list when viewing all
+          if (statusFilter === "all" && !search.trim()) {
+            await cacheVocabularyList(data.vocabulary);
+          }
+          return;
+        }
       }
+      const cached = await getCachedVocabulary();
+      setItems(filterLocal(cached));
+      setUsingCache(true);
+    } catch {
+      const cached = await getCachedVocabulary();
+      setItems(filterLocal(cached));
+      setUsingCache(true);
     } finally {
       setLoading(false);
     }
-  }, [search, statusFilter]);
+  }, [filterLocal, search, statusFilter]);
 
   useEffect(() => {
     load();
   }, [load]);
 
   const updateStatus = async (id: string, familiarityStatus: FamiliarityStatus) => {
-    const res = await fetch(`/api/vocabulary/${id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ familiarityStatus }),
-    });
-    if (res.ok) {
-      setItems((prev) =>
-        prev.map((item) => (item.id === id ? { ...item, familiarityStatus } : item))
-      );
+    // Optimistically update UI & IndexedDB immediately
+    setItems((prev) =>
+      prev.map((item) => {
+        if (item.id !== id) return item;
+        const next = { ...item, familiarityStatus };
+        putCachedVocabularyItem(next).catch(() => undefined);
+        return next;
+      })
+    );
+
+    if (!navigator.onLine) {
+      await enqueueOfflineMutation({
+        method: "PATCH",
+        url: `/api/vocabulary/${id}`,
+        body: { familiarityStatus },
+        description: `Mark vocabulary as ${familiarityStatus}`,
+      });
+      await refreshPendingCount();
+      return;
+    }
+
+    try {
+      const res = await fetch(`/api/vocabulary/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ familiarityStatus }),
+      });
+      if (!res.ok) throw new Error("Offline");
+    } catch {
+      await enqueueOfflineMutation({
+        method: "PATCH",
+        url: `/api/vocabulary/${id}`,
+        body: { familiarityStatus },
+        description: `Mark vocabulary as ${familiarityStatus}`,
+      });
+      await refreshPendingCount();
     }
   };
 
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaveError(null);
-    const res = await fetch("/api/vocabulary", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        word,
-        reading: reading || word,
-        meaning,
+    const payload = {
+      word,
+      reading: reading || word,
+      meaning,
+      partOfSpeech: pos,
+      jlptLevel: jlpt || null,
+      exampleSentence: exampleJp || undefined,
+      exampleTranslation: exampleEn || undefined,
+    };
+
+    const saveOfflineCopy = async () => {
+      const now = new Date().toISOString();
+      const conj = computeConjugations(word, pos);
+      const localItem: VocabularyRecord = {
+        id: `offline-${Date.now()}`,
+        userId: user?.id || "offline",
+        word: word.trim(),
+        baseForm: word.trim(),
+        reading: (reading || word).trim(),
+        meaning: meaning.trim(),
+        detailedMeaning: null,
         partOfSpeech: pos,
         jlptLevel: jlpt || null,
-        exampleSentence: exampleJp || undefined,
-        exampleTranslation: exampleEn || undefined,
-      }),
-    });
-    const data = (await res.json()) as { error?: string };
-    if (!res.ok) {
-      setSaveError(data.error || "Failed to save word.");
+        familiarityStatus: "new",
+        encounterCount: 1,
+        correctUseCount: 0,
+        mistakeCount: 0,
+        details: {
+          ...(conj ? { conjugations: conj } : {}),
+          ...(exampleJp ? { examples: [{ jp: exampleJp, en: exampleEn }] } : {}),
+        },
+        firstEncountered: now,
+        lastEncountered: now,
+      };
+      await putCachedVocabularyItem(localItem);
+      await enqueueOfflineMutation({
+        method: "POST",
+        url: "/api/vocabulary",
+        body: payload,
+        description: `Add word: ${word}`,
+      });
+      await refreshPendingCount();
+      setItems((prev) => [localItem, ...prev]);
+    };
+
+    if (!navigator.onLine) {
+      await saveOfflineCopy();
+      setWord("");
+      setReading("");
+      setMeaning("");
+      setExampleJp("");
+      setExampleEn("");
+      setShowAdd(false);
       return;
+    }
+
+    try {
+      const res = await fetch("/api/vocabulary", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = (await res.json()) as { item?: VocabularyRecord; error?: string };
+      if (!res.ok) {
+        if (res.status === 503) {
+          await saveOfflineCopy();
+        } else {
+          setSaveError(data.error || "Failed to save word.");
+          return;
+        }
+      } else if (data.item) {
+        await putCachedVocabularyItem(data.item);
+      }
+    } catch {
+      await saveOfflineCopy();
     }
     setWord("");
     setReading("");
@@ -120,6 +249,11 @@ function VocabularyInner() {
 
   return (
     <div className="space-y-5">
+      {usingCache && (
+        <div className="px-4 py-2.5 rounded-xl bg-warm border border-line text-xs text-ink-secondary">
+          Viewing saved vocabulary offline. Any words added or status changes will sync automatically when you reconnect.
+        </div>
+      )}
       {/* Toolbar */}
       <div className="surface-card p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">

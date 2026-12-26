@@ -24,6 +24,7 @@ import {
 import { AppShell } from "@/components/layout/app-shell";
 import { FuriganaText } from "@/components/japanese/furigana-text";
 import { useApp } from "@/components/providers/app-provider";
+import { buildOfflineProgressSnapshot, setMeta } from "@/lib/offline/offline-db";
 import type {
   ConversationRecord,
   GrammarAnalysisRecord,
@@ -66,11 +67,28 @@ export default function DashboardPage() {
   const [data, setData] = useState<ProgressResponse | null>(null);
 
   useEffect(() => {
+    const loadOffline = async () => {
+      const snap = (await buildOfflineProgressSnapshot(user)) as unknown as ProgressResponse;
+      setData(snap);
+    };
+
+    if (!navigator.onLine) {
+      loadOffline();
+      return;
+    }
+
     fetch("/api/progress", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
-      .then((json) => setData(json))
-      .catch(() => undefined);
-  }, []);
+      .then(async (json) => {
+        if (json) {
+          setData(json);
+          await setMeta("progress_snapshot", json);
+        } else {
+          await loadOffline();
+        }
+      })
+      .catch(loadOffline);
+  }, [user]);
 
   const stats = data?.stats;
 
