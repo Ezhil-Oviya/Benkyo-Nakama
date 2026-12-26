@@ -85,7 +85,7 @@ cp .env.example .env.local
 **Important Notes on Providers:**
 - **No API keys are hardcoded** and the app **never simulates AI responses with fake static replies**.
 - **AI Provider** (set one to enable live conversation, grammar correction, resume structuring & interview evaluation):
-  - `GEMINI_API_KEY` (default model: `gemini-2.5-flash`)
+  - `GEMINI_API_KEY` (default model: `gemini-3.5-flash-lite`)
   - `OPENAI_API_KEY` (default model: `gpt-4o-mini`)
   - `ANTHROPIC_API_KEY` (default model: `claude-3-5-sonnet-latest`)
   - Or any OpenAI-compatible server via `AI_BASE_URL`, `AI_API_KEY`, and `AI_MODEL` (e.g., Ollama, Groq, OpenRouter).

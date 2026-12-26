@@ -80,7 +80,7 @@ export async function transcribeAudioBuffer(
 
   if (provider === "gemini") {
     const apiKey = process.env.GEMINI_API_KEY!;
-    const model = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+    const model = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
     const base64Audio = audioBuffer.toString("base64");
     const cleanMime = (mimeType || "audio/webm").split(";")[0];
 

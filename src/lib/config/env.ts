@@ -86,7 +86,7 @@ export function getIntegrationStatus(): IntegrationStatus {
   const ttsProvider = getActiveTTSProvider();
 
   let model: string | null = null;
-  if (aiProvider === "gemini") model = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+  if (aiProvider === "gemini") model = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
   if (aiProvider === "openai") model = process.env.OPENAI_MODEL || "gpt-4o-mini";
   if (aiProvider === "anthropic") model = process.env.ANTHROPIC_MODEL || "claude-3-5-sonnet-latest";
   if (aiProvider === "openai-compatible") model = process.env.AI_MODEL || null;
