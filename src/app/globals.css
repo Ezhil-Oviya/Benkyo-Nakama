@@ -1,0 +1,250 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ============================================================================
+   Benkyo Nakama (勉強仲間) — Muted Pastel Design System
+   Light: Warm cream #F8F4EC, Soft lavender #EAE5F5, Baby pink #F4E5E9,
+          Muted purple #85769D, Dark text #393641, Secondary #85818B
+   Dark:  Deep muted lavender #292535, Dark plum #332C3B,
+          Deep warm cream/brown #302C29, Muted lavender accents
+   ============================================================================ */
+
+:root {
+  color-scheme: light;
+  --bg-app: #f8f4ec;
+  --bg-surface: #fdfbf7;
+  --bg-surface-elevated: #ffffff;
+  --bg-lavender: #eae5f5;
+  --bg-pink: #f4e5e9;
+  --bg-warm: #f2ece1;
+  --bg-muted: #efeae0;
+  --border-subtle: #e5dfd5;
+  --border-lavender: #d6cee8;
+  --border-pink: #e8cdd5;
+  --text-primary: #393641;
+  --text-secondary: #6f6a77;
+  --text-muted: #85818b;
+  --accent: #85769d;
+  --accent-hover: #716189;
+  --accent-soft: #eae5f5;
+  --accent-contrast: #fdfbf7;
+  --accent-pink: #b58394;
+  --status-success: #5d846c;
+  --status-success-bg: #e8f1eb;
+  --status-warning: #9e7c4c;
+  --status-warning-bg: #f6eedf;
+  --status-danger: #a8646d;
+  --status-danger-bg: #f6e7e9;
+  --shadow-soft: 0 1px 2px rgba(57, 54, 65, 0.04), 0 4px 16px rgba(57, 54, 65, 0.04);
+  --shadow-card: 0 2px 10px rgba(133, 118, 157, 0.07);
+  --ring-focus: rgba(133, 118, 157, 0.35);
+}
+
+.dark {
+  color-scheme: dark;
+  --bg-app: #292535;
+  --bg-surface: #332c3b;
+  --bg-surface-elevated: #3b3345;
+  --bg-lavender: #3e354d;
+  --bg-pink: #42313c;
+  --bg-warm: #302c29;
+  --bg-muted: #2f2a38;
+  --border-subtle: #463d52;
+  --border-lavender: #544968;
+  --border-pink: #5b4351;
+  --text-primary: #f1edf6;
+  --text-secondary: #c7bfd4;
+  --text-muted: #9f96ae;
+  --accent: #b3a4ce;
+  --accent-hover: #c5b8dc;
+  --accent-soft: #3e354d;
+  --accent-contrast: #24202e;
+  --accent-pink: #d4a4b4;
+  --status-success: #9bc5a9;
+  --status-success-bg: #2c3b32;
+  --status-warning: #d9be91;
+  --status-warning-bg: #3b3428;
+  --status-danger: #dfa0a8;
+  --status-danger-bg: #422e33;
+  --shadow-soft: 0 1px 2px rgba(17, 13, 24, 0.25), 0 6px 20px rgba(17, 13, 24, 0.2);
+  --shadow-card: 0 2px 12px rgba(17, 13, 24, 0.25);
+  --ring-focus: rgba(179, 164, 206, 0.45);
+}
+
+@theme inline {
+  --font-sans: var(--font-inter), "Noto Sans JP", "Noto Sans Tamil", system-ui, sans-serif;
+  --font-jp: var(--font-noto-sans-jp), "Hiragino Sans", "Yu Gothic", sans-serif;
+  --font-tamil: var(--font-noto-sans-tamil), "Latha", sans-serif;
+  --color-app: var(--bg-app);
+  --color-surface: var(--bg-surface);
+  --color-elevated: var(--bg-surface-elevated);
+  --color-lavender: var(--bg-lavender);
+  --color-pink: var(--bg-pink);
+  --color-warm: var(--bg-warm);
+  --color-muted-bg: var(--bg-muted);
+  --color-line: var(--border-subtle);
+  --color-line-lavender: var(--border-lavender);
+  --color-line-pink: var(--border-pink);
+  --color-ink: var(--text-primary);
+  --color-ink-secondary: var(--text-secondary);
+  --color-ink-muted: var(--text-muted);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-contrast: var(--accent-contrast);
+  --color-accent-pink: var(--accent-pink);
+  --color-ok: var(--status-success);
+  --color-ok-bg: var(--status-success-bg);
+  --color-warn: var(--status-warning);
+  --color-warn-bg: var(--status-warning-bg);
+  --color-bad: var(--status-danger);
+  --color-bad-bg: var(--status-danger-bg);
+}
+
+html,
+body {
+  background-color: var(--bg-app);
+  color: var(--text-primary);
+  font-family: var(--font-inter), var(--font-noto-sans-jp), var(--font-noto-sans-tamil), system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overflow-x: clip;
+}
+
+/* Smooth restrained transitions */
+body,
+.theme-surface {
+  transition: background-color 200ms ease, color 200ms ease, border-color 200ms ease;
+}
+
+/* Accessible focus outlines */
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Japanese Ruby / Furigana typography */
+.jp-text {
+  font-family: var(--font-noto-sans-jp), "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
+  line-height: 2.05;
+  letter-spacing: 0.015em;
+}
+
+.jp-text-plain {
+  font-family: var(--font-noto-sans-jp), "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
+  line-height: 1.75;
+}
+
+ruby {
+  ruby-align: center;
+  ruby-position: over;
+}
+
+ruby rt {
+  font-size: 0.56em;
+  line-height: 1.1;
+  color: var(--text-secondary);
+  font-weight: 500;
+  letter-spacing: 0;
+  user-select: none;
+  padding-bottom: 1px;
+}
+
+.tamil-text {
+  font-family: var(--font-noto-sans-tamil), "Noto Sans Tamil", system-ui, sans-serif;
+  line-height: 1.75;
+}
+
+/* Subtle custom scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--border-lavender);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--accent);
+}
+
+/* Subtle pulse for active recording */
+@keyframes soft-pulse {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(181, 131, 148, 0.45);
+  }
+  50% {
+    box-shadow: 0 0 0 12px rgba(181, 131, 148, 0);
+  }
+}
+
+.recording-pulse {
+  animation: soft-pulse 1.8s ease-in-out infinite;
+}
+
+@keyframes subtle-bar {
+  0%, 100% { transform: scaleY(0.35); }
+  50% { transform: scaleY(1); }
+}
+
+.wave-bar {
+  animation: subtle-bar 0.9s ease-in-out infinite;
+  transform-origin: center;
+}
+
+@keyframes fade-in-up {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fade-in {
+  animation: fade-in-up 240ms ease-out;
+}
+
+/* Card utility */
+.surface-card {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 1rem;
+  box-shadow: var(--shadow-soft);
+}
+
+.surface-lavender {
+  background-color: var(--bg-lavender);
+  border: 1px solid var(--border-lavender);
+  border-radius: 1rem;
+}
+
+.surface-pink {
+  background-color: var(--bg-pink);
+  border: 1px solid var(--border-pink);
+  border-radius: 1rem;
+}
+
+.surface-warm {
+  background-color: var(--bg-warm);
+  border: 1px solid var(--border-subtle);
+  border-radius: 1rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .recording-pulse,
+  .wave-bar,
+  .animate-fade-in {
+    animation: none;
+  }
+  body,
+  .theme-surface {
+    transition: none;
+  }
+}

@@ -1,0 +1,263 @@
+import { getAIRequestTimeoutMs, getActiveAIProvider, type AIProviderId } from "@/lib/config/env";
+
+export class IntegrationNotConfiguredError extends Error {
+  code = "INTEGRATION_NOT_CONFIGURED";
+  provider: string;
+  constructor(provider: string, message: string) {
+    super(message);
+    this.name = "IntegrationNotConfiguredError";
+    this.provider = provider;
+  }
+}
+
+export class AIProviderError extends Error {
+  status: number;
+  constructor(message: string, status = 502) {
+    super(message);
+    this.name = "AIProviderError";
+    this.status = status;
+  }
+}
+
+export interface ChatMessageInput {
+  role: "system" | "user" | "assistant";
+  content: string;
+}
+
+export interface CompletionOptions {
+  messages: ChatMessageInput[];
+  temperature?: number;
+  maxTokens?: number;
+  jsonMode?: boolean;
+}
+
+async function fetchWithTimeoutAndRetry(
+  url: string,
+  init: RequestInit,
+  retries = 1
+): Promise<Response> {
+  const timeoutMs = getAIRequestTimeoutMs();
+  let lastError: unknown = null;
+
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const response = await fetch(url, { ...init, signal: controller.signal });
+      clearTimeout(timer);
+      if (response.status >= 500 && attempt < retries) {
+        await new Promise((r) => setTimeout(r, 600 * (attempt + 1)));
+        continue;
+      }
+      return response;
+    } catch (err) {
+      clearTimeout(timer);
+      lastError = err;
+      if (attempt < retries) {
+        await new Promise((r) => setTimeout(r, 600 * (attempt + 1)));
+        continue;
+      }
+    }
+  }
+
+  throw new AIProviderError(
+    lastError instanceof Error
+      ? `AI provider request failed: ${lastError.message}`
+      : "AI provider request timed out.",
+    504
+  );
+}
+
+async function callGemini(options: CompletionOptions): Promise<string> {
+  const apiKey = process.env.GEMINI_API_KEY!;
+  const model = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+  const systemText = options.messages
+    .filter((m) => m.role === "system")
+    .map((m) => m.content)
+    .join("\n\n");
+
+  const contents = options.messages
+    .filter((m) => m.role !== "system")
+    .map((m) => ({
+      role: m.role === "assistant" ? "model" : "user",
+      parts: [{ text: m.content }],
+    }));
+
+  const body: Record<string, unknown> = {
+    contents,
+    generationConfig: {
+      temperature: options.temperature ?? 0.5,
+      maxOutputTokens: options.maxTokens ?? 2048,
+      ...(options.jsonMode ? { responseMimeType: "application/json" } : {}),
+    },
+  };
+  if (systemText) {
+    body.systemInstruction = { parts: [{ text: systemText }] };
+  }
+
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const res = await fetchWithTimeoutAndRetry(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+
+  if (!res.ok) {
+    const errText = await res.text().catch(() => "");
+    throw new AIProviderError(`Gemini API error (${res.status}): ${errText.slice(0, 300)}`, res.status);
+  }
+
+  const data = (await res.json()) as {
+    candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+  };
+  const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
+  if (!text) {
+    throw new AIProviderError("Gemini API returned an empty response.");
+  }
+  return text;
+}
+
+async function callOpenAICompatible(
+  baseUrl: string,
+  apiKey: string | undefined,
+  model: string,
+  options: CompletionOptions
+): Promise<string> {
+  const endpoint = `${baseUrl.replace(/\/$/, "")}/chat/completions`;
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+  };
+  if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
+
+  const body: Record<string, unknown> = {
+    model,
+    messages: options.messages,
+    temperature: options.temperature ?? 0.5,
+    max_tokens: options.maxTokens ?? 2048,
+  };
+  if (options.jsonMode) {
+    body.response_format = { type: "json_object" };
+  }
+
+  const res = await fetchWithTimeoutAndRetry(endpoint, {
+    method: "POST",
+    headers,
+    body: JSON.stringify(body),
+  });
+
+  if (!res.ok) {
+    const errText = await res.text().catch(() => "");
+    throw new AIProviderError(`AI API error (${res.status}): ${errText.slice(0, 300)}`, res.status);
+  }
+
+  const data = (await res.json()) as {
+    choices?: Array<{ message?: { content?: string } }>;
+  };
+  const text = data.choices?.[0]?.message?.content;
+  if (!text) {
+    throw new AIProviderError("AI API returned an empty response.");
+  }
+  return text;
+}
+
+async function callAnthropic(options: CompletionOptions): Promise<string> {
+  const apiKey = process.env.ANTHROPIC_API_KEY!;
+  const model = process.env.ANTHROPIC_MODEL || "claude-3-5-sonnet-latest";
+  const system = options.messages
+    .filter((m) => m.role === "system")
+    .map((m) => m.content)
+    .join("\n\n");
+
+  const messages = options.messages
+    .filter((m) => m.role !== "system")
+    .map((m) => ({
+      role: m.role === "assistant" ? "assistant" : "user",
+      content: m.content,
+    }));
+
+  const res = await fetchWithTimeoutAndRetry("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "x-api-key": apiKey,
+      "anthropic-version": "2023-06-01",
+    },
+    body: JSON.stringify({
+      model,
+      max_tokens: options.maxTokens ?? 2048,
+      temperature: options.temperature ?? 0.5,
+      ...(system ? { system } : {}),
+      messages,
+    }),
+  });
+
+  if (!res.ok) {
+    const errText = await res.text().catch(() => "");
+    throw new AIProviderError(`Anthropic API error (${res.status}): ${errText.slice(0, 300)}`, res.status);
+  }
+
+  const data = (await res.json()) as {
+    content?: Array<{ type: string; text?: string }>;
+  };
+  const text = data.content?.find((c) => c.type === "text")?.text;
+  if (!text) {
+    throw new AIProviderError("Anthropic API returned an empty response.");
+  }
+  return text;
+}
+
+export async function generateCompletion(
+  options: CompletionOptions
+): Promise<{ text: string; provider: AIProviderId }> {
+  const provider = getActiveAIProvider();
+  if (provider === "none") {
+    throw new IntegrationNotConfiguredError(
+      "ai",
+      "No AI provider is configured. Set GEMINI_API_KEY, OPENAI_API_KEY, ANTHROPIC_API_KEY, or AI_BASE_URL + AI_MODEL in .env.local to enable live AI speaking, analysis, and interview evaluation."
+    );
+  }
+
+  let text: string;
+  if (provider === "gemini") {
+    text = await callGemini(options);
+  } else if (provider === "openai") {
+    text = await callOpenAICompatible(
+      "https://api.openai.com/v1",
+      process.env.OPENAI_API_KEY,
+      process.env.OPENAI_MODEL || "gpt-4o-mini",
+      options
+    );
+  } else if (provider === "anthropic") {
+    text = await callAnthropic(options);
+  } else {
+    text = await callOpenAICompatible(
+      process.env.AI_BASE_URL!,
+      process.env.AI_API_KEY,
+      process.env.AI_MODEL!,
+      options
+    );
+  }
+
+  return { text, provider };
+}
+
+export function extractJsonFromText(raw: string): unknown {
+  const trimmed = raw.trim();
+  // Direct parse first
+  try {
+    return JSON.parse(trimmed);
+  } catch {
+    // Strip markdown code fences if present
+    const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
+    if (fenced && fenced[1]) {
+      return JSON.parse(fenced[1].trim());
+    }
+    // Extract outermost JSON object
+    const start = trimmed.indexOf("{");
+    const end = trimmed.lastIndexOf("}");
+    if (start !== -1 && end > start) {
+      return JSON.parse(trimmed.slice(start, end + 1));
+    }
+    throw new AIProviderError("AI returned invalid JSON structure.");
+  }
+}

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <rect width="512" height="512" rx="112" fill="#F8F4EC"/>
+  <rect x="36" y="36" width="440" height="440" rx="88" fill="#EAE5F5"/>
+  <circle cx="372" cy="146" r="64" fill="#F4E5E9"/>
+  <text x="256" y="308" text-anchor="middle" font-family="'Noto Sans JP', 'Hiragino Sans', sans-serif" font-size="210" font-weight="600" fill="#85769D">話</text>
+</svg>

@@ -1,0 +1,56 @@
+{
+  "name": "Benkyo Nakama — Japanese Speaking Partner",
+  "short_name": "Benkyo Nakama",
+  "description": "AI-powered Japanese speaking partner PWA with voice recognition (Japanese, English, Tamil), furigana, contextual vocabulary, kanji learning, and interview training.",
+  "start_url": "/dashboard",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#F8F4EC",
+  "theme_color": "#85769D",
+  "categories": ["education", "productivity"],
+  "lang": "en",
+  "icons": [
+    {
+      "src": "/icons/icon-192.svg",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.svg",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-maskable.svg",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Speak with AI",
+      "short_name": "Speak",
+      "description": "Start a Japanese Learning Mode speaking session",
+      "url": "/speak",
+      "icons": [{ "src": "/icons/icon-192.svg", "sizes": "192x192" }]
+    },
+    {
+      "name": "Rapid Conversation",
+      "short_name": "Rapid",
+      "description": "Practice natural Japanese conversation without interruptions",
+      "url": "/rapid",
+      "icons": [{ "src": "/icons/icon-192.svg", "sizes": "192x192" }]
+    },
+    {
+      "name": "Interview Training",
+      "short_name": "Interview",
+      "description": "Prepare for Japanese job interviews",
+      "url": "/interview",
+      "icons": [{ "src": "/icons/icon-192.svg", "sizes": "192x192" }]
+    }
+  ]
+}
