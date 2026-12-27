@@ -1,3 +1,4 @@
+import fs from "fs";
 import path from "path";
 import kuromoji, { type IpadicFeatures, type Tokenizer } from "kuromoji";
 import type { FuriganaSegment } from "@/types/domain";
@@ -5,9 +6,21 @@ import { hasKanji, katakanaToHiragana } from "@/lib/japanese/language-detect";
 
 let tokenizerPromise: Promise<Tokenizer<IpadicFeatures>> | null = null;
 
+function resolveKuromojiDictPath(): string {
+  const candidates = [
+    path.join(process.cwd(), "node_modules", "kuromoji", "dict"),
+    path.join(process.cwd(), ".next", "server", "node_modules", "kuromoji", "dict"),
+    path.join(__dirname, "..", "..", "..", "node_modules", "kuromoji", "dict"),
+  ];
+  for (const dir of candidates) {
+    if (fs.existsSync(dir)) return dir;
+  }
+  return candidates[0];
+}
+
 function getTokenizer(): Promise<Tokenizer<IpadicFeatures>> {
   if (!tokenizerPromise) {
-    const dicPath = path.join(process.cwd(), "node_modules", "kuromoji", "dict");
+    const dicPath = resolveKuromojiDictPath();
     tokenizerPromise = new Promise((resolve, reject) => {
       kuromoji.builder({ dicPath }).build((err, tokenizer) => {
         if (err) {

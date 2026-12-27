@@ -66,7 +66,7 @@ export function SpeakingStudio({
   initialMode: ConversationMode;
   initialConversationId?: string;
 }) {
-  const { user, voiceOutputEnabled, updatePreferences, isOnline } = useApp();
+  const { user, furiganaEnabled, voiceOutputEnabled, updatePreferences, isOnline } = useApp();
   const tts = useTTS();
   const recorder = useVoiceRecorder();
 
@@ -81,6 +81,7 @@ export function SpeakingStudio({
   const [showHistory, setShowHistory] = useState(false);
   const [loadingConv, setLoadingConv] = useState(false);
   const [autoSend, setAutoSend] = useState(false);
+  const [msgFuriganaOverrides, setMsgFuriganaOverrides] = useState<Record<string, boolean>>({});
 
   const endRef = useRef<HTMLDivElement | null>(null);
   const lastAutoSentRef = useRef<string>("");
@@ -493,6 +494,9 @@ export function SpeakingStudio({
           messages.map((msg) => {
             const isUser = msg.speaker === "user";
             const isPlaying = tts.speakingId === msg.id;
+            const hasKanjiInMsg = /[\u4E00-\u9FFF\u3400-\u4DBF]/.test(msg.originalText);
+            const msgOverride = msgFuriganaOverrides[msg.id];
+            const msgShowFurigana = msgOverride !== undefined ? msgOverride : furiganaEnabled;
 
             return (
               <div
@@ -508,14 +512,34 @@ export function SpeakingStudio({
                         : "bg-lavender/60 border-line-lavender"
                   }`}
                 >
-                  <div className="flex items-center justify-between gap-4 text-[11px] text-ink-muted">
+                  <div className="flex items-center justify-between gap-3 text-[11px] text-ink-muted">
                     <span className="font-medium text-ink-secondary">
                       {isUser ? "You" : "Benkyo Nakama"}
                     </span>
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap justify-end">
                       <span className="px-2 py-0.5 rounded-full bg-surface/70 border border-line text-[10px]">
                         {formatDetectedLanguageLabel(msg.detectedLanguage)}
                       </span>
+                      {hasKanjiInMsg && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setMsgFuriganaOverrides((prev) => ({
+                              ...prev,
+                              [msg.id]: !msgShowFurigana,
+                            }))
+                          }
+                          title={msgShowFurigana ? "Hide furigana on this message" : "Show furigana on this message"}
+                          className={`px-2 py-0.5 rounded-full border text-[10px] font-medium cursor-pointer transition-colors ${
+                            msgShowFurigana
+                              ? "bg-lavender border-line-lavender text-ink"
+                              : "bg-surface/70 border-line text-ink-muted hover:text-ink"
+                          }`}
+                        >
+                          <span className="jp-text-plain">ふりがな</span>{" "}
+                          {msgShowFurigana ? "ON" : "OFF"}
+                        </button>
+                      )}
                       {!isUser && (
                         <button
                           type="button"
@@ -538,8 +562,13 @@ export function SpeakingStudio({
 
                   {/* Original Japanese / English / Tamil text with Furigana */}
                   <div className="text-sm sm:text-base text-ink leading-relaxed">
-                    {msg.furiganaSegments ? (
-                      <FuriganaText text={msg.originalText} segments={msg.furiganaSegments} />
+                    {hasKanjiInMsg || msg.furiganaSegments ? (
+                      <FuriganaText
+                        text={msg.originalText}
+                        segments={msg.furiganaSegments}
+                        overrideShow={msgShowFurigana}
+                        autoAnalyze
+                      />
                     ) : (
                       <span
                         className={
@@ -778,6 +807,43 @@ export function SpeakingStudio({
               placeholder="Your spoken Japanese, English, or Tamil transcript appears here (you can also edit or type directly)..."
               className="w-full px-4 py-3 rounded-2xl bg-app border border-line text-sm text-ink resize-none focus:border-accent jp-text-plain"
             />
+          </div>
+
+          {/* In-chat-box Furigana Preference Prompt */}
+          <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-app/80 border border-line text-xs">
+            <span className="text-ink-secondary font-medium">
+              Need furigana (<span className="jp-text-plain">ふりがな</span>) for Japanese messages?
+            </span>
+            <div className="inline-flex p-0.5 rounded-lg bg-surface border border-line" role="group" aria-label="Show furigana in chat">
+              <button
+                type="button"
+                onClick={() => {
+                  setMsgFuriganaOverrides({});
+                  updatePreferences({ furiganaEnabled: true });
+                }}
+                className={`px-3 py-1 rounded-md text-[11px] font-medium cursor-pointer transition-colors ${
+                  furiganaEnabled
+                    ? "bg-lavender text-ink border border-line-lavender"
+                    : "text-ink-muted hover:text-ink"
+                }`}
+              >
+                Yes
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMsgFuriganaOverrides({});
+                  updatePreferences({ furiganaEnabled: false });
+                }}
+                className={`px-3 py-1 rounded-md text-[11px] font-medium cursor-pointer transition-colors ${
+                  !furiganaEnabled
+                    ? "bg-pink text-ink border border-line-pink"
+                    : "text-ink-muted hover:text-ink"
+                }`}
+              >
+                No
+              </button>
+            </div>
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2">

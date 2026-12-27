@@ -3,6 +3,9 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   serverExternalPackages: ["kuromoji", "pdf-parse", "mammoth"],
+  outputFileTracingIncludes: {
+    "/api/**/*": ["./node_modules/kuromoji/dict/**/*"],
+  },
   images: {
     unoptimized: true,
   },

@@ -293,7 +293,7 @@ export default function MockInterviewSessionPage({
                     )}
                   </div>
                   <div className="text-sm sm:text-base">
-                    <FuriganaText text={turn.text} segments={turn.furiganaSegments} />
+                    <FuriganaText text={turn.text} segments={turn.furiganaSegments} autoAnalyze />
                   </div>
                   {turn.translation && (
                     <p className="text-xs text-ink-secondary border-t border-line/60 pt-1.5">

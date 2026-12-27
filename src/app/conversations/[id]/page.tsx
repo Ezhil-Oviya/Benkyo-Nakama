@@ -98,7 +98,7 @@ export default function ConversationDetailPage({
                 <span>{formatDetectedLanguageLabel(m.detectedLanguage)}</span>
               </div>
               <div className="text-sm sm:text-base">
-                <FuriganaText text={m.originalText} segments={m.furiganaSegments} />
+                <FuriganaText text={m.originalText} segments={m.furiganaSegments} autoAnalyze />
               </div>
               {m.translation && <p className="text-xs text-ink-secondary">{m.translation}</p>}
               {m.correctedText && (
