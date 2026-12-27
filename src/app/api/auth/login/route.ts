@@ -39,10 +39,13 @@ export async function POST(req: Request) {
         email: email.trim().toLowerCase(),
       });
       const response = NextResponse.json({ user });
+      const isHttps =
+        process.env.NEXT_PUBLIC_APP_URL?.startsWith("https://") ??
+        process.env.NODE_ENV === "production";
       response.cookies.set("bn_sb_access", data.session.access_token, {
         httpOnly: true,
         sameSite: "lax",
-        secure: process.env.NODE_ENV === "production",
+        secure: isHttps,
         path: "/",
         maxAge: 60 * 60 * 24 * 7,
       });
@@ -59,7 +62,12 @@ export async function POST(req: Request) {
     const response = NextResponse.json({ user: publicUser });
     setLocalSessionCookie(response, token);
     return response;
-  } catch {
-    return NextResponse.json({ error: "Sign in failed. Please try again." }, { status: 500 });
+  } catch (err) {
+    console.error("[auth/login] error:", err);
+    const detail = err instanceof Error ? err.message : "";
+    return NextResponse.json(
+      { error: detail ? `Sign in failed: ${detail}` : "Sign in failed. Please try again." },
+      { status: 500 }
+    );
   }
 }
