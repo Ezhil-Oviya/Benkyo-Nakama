@@ -175,77 +175,51 @@ export async function runConversationTurn(input: {
   detectedLanguage: DetectedLanguage;
   knownWords: string[];
   recurringMistakeCategories: string[];
+  shouldAssessProficiency?: boolean;
 }): Promise<ConversationTurnAIResult> {
   const explainLang = input.user.preferences.explanationLanguage === "ta" ? "Tamil" : "English";
+  const isRapid = input.mode === "rapid";
+  const assess = Boolean(input.shouldAssessProficiency && !isRapid);
 
-  const modeInstructions =
-    input.mode === "rapid"
-      ? `MODE: RAPID CONVERSATION (Natural friend/colleague in Japan)
-- Do NOT interrupt with grammar corrections.
-- Set hasGrammarIssue: false, correctedJapanese: null, correctionExplanation: null, mistakeCategory: null, politenessNote: null.
-- React naturally and warmly, ask engaging follow-ups, use everyday spoken Japanese adapted to ${input.user.estimatedLevel}.
-- Still return extractedVocabulary (only truly useful words introduced or used) silently for background tracking.`
-      : `MODE: LEARNING MODE (Patient, intelligent Japanese speaking tutor)
-- Listen carefully to the user's message.
-- If detectedLanguage is English or Tamil (not an attempted Japanese utterance), respond naturally to their intention and help them say it in Japanese — do NOT falsely flag English/Tamil as broken Japanese grammar.
-- If the user speaks Japanese or mixed Japanese-English, check for meaningful grammar, particle, tense, word choice, or politeness errors according to correctionIntensity="${input.user.preferences.correctionIntensity}".
-- Keep explanations concise and written in ${explainLang}.
-- ALWAYS continue the conversation naturally with a thoughtful follow-up question in assistantJapanese.
-- Avoid repeating words already listed in knownWords as newly taught concepts.
-- If recurring mistake categories are present (${input.recurringMistakeCategories.join(", ") || "none"}), gently reinforce them when relevant.`;
+  const modeInstructions = isRapid
+    ? `MODE: RAPID CONVERSATION (Natural friend/colleague in Japan)
+- Keep your reply snappy, warm, and natural (1-2 short spoken sentences + a brief follow-up).
+- Do NOT correct grammar. Set hasGrammarIssue: false, correctedJapanese: null, correctionExplanation: null, mistakeCategory: null, politenessNote: null, naturalAlternative: null.
+- Return at most 2 genuinely useful vocabulary words in extractedVocabulary (omit exampleJp/exampleEn to keep response fast).
+- Set proficiencyUpdate: null.`
+    : `MODE: LEARNING MODE (Patient, concise Japanese speaking tutor)
+- Keep your reply natural and concise (1-2 sentences + a follow-up question in assistantJapanese).
+- If detectedLanguage is English or Tamil (not attempted Japanese), respond naturally and help them express it in Japanese — do NOT falsely flag English/Tamil as broken Japanese grammar.
+- For Japanese or mixed Japanese-English, check meaningful errors per correctionIntensity="${input.user.preferences.correctionIntensity}". Keep correctionExplanation short and in ${explainLang}.
+- Return at most 3 key new/notable words in extractedVocabulary (skip words in knownWords).
+- ${assess ? "Include proficiencyUpdate based on recent conversation." : "Set proficiencyUpdate: null."}`;
 
-  const systemPrompt = `You are Benkyo Nakama (勉強仲間), a knowledgeable, calm, patient Japanese speaking partner.
-User profile:
-- Estimated JLPT level (reference only, not official certification): ${input.user.estimatedLevel}
-- Explanation language: ${explainLang}
-- Vocabulary difficulty preference: ${input.user.preferences.vocabularyDifficulty}
-- Learning objectives: ${input.user.preferences.learningObjectives.join(", ") || "Speaking fluency"}
-- Preferred topics: ${input.user.preferences.preferredTopics.join(", ") || "Daily life"}
-- Current session topic: ${input.topic || "Free conversation"}
-- Known vocabulary (avoid treating as brand-new): ${input.knownWords.slice(0, 60).join(", ") || "None yet"}
+  const systemPrompt = `You are Benkyo Nakama (勉強仲間), a calm, natural Japanese speaking partner.
+User: JLPT est. ${input.user.estimatedLevel}, explain in ${explainLang}, difficulty=${input.user.preferences.vocabularyDifficulty}, topic=${input.topic || "Free conversation"}.
+Known words (don't re-teach): ${input.knownWords.slice(0, 40).join(", ") || "none"}.
+Recurring mistakes: ${input.recurringMistakeCategories.join(", ") || "none"}.
 
 ${modeInstructions}
 
-Return STRICT JSON matching this schema:
+Return STRICT compact JSON:
 {
-  "assistantJapanese": "Natural Japanese reply with kanji (no inline romaji/furigana parentheses)",
-  "assistantTranslation": "Natural ${explainLang} translation of your reply",
-  "userTranslation": "Natural ${explainLang} translation of the user's utterance (or null if already in ${explainLang})",
-  "detectedLanguage": "ja" | "en" | "ta" | "ja-en" | "ta-en" | "ja-ta" | "mixed",
+  "assistantJapanese": "Natural Japanese reply (no inline furigana parentheses)",
+  "assistantTranslation": "${explainLang} translation",
+  "userTranslation": "${explainLang} translation of user or null",
+  "detectedLanguage": "ja"|"en"|"ta"|"ja-en"|"ta-en"|"ja-ta"|"mixed",
   "hasGrammarIssue": boolean,
-  "correctedJapanese": string | null,
-  "naturalAlternative": string | null,
-  "mistakeCategory": string | null (e.g., "tense", "particles", "word_choice", "politeness", "conjugation", "sentence_structure"),
-  "correctionExplanation": string | null (concise, in ${explainLang}),
-  "politenessNote": string | null,
-  "severity": "minor" | "moderate" | "major",
-  "extractedVocabulary": [
-    {
-      "word": "Japanese word",
-      "baseForm": "dictionary form",
-      "reading": "hiragana reading",
-      "meaning": "concise English meaning",
-      "partOfSpeech": "verb | noun | i-adjective | na-adjective | adverb | particle | expression",
-      "jlptLevel": "N5" | "N4" | "N3" | "N2" | "N1" | null,
-      "contextLabel": "short description of context",
-      "exampleJp": "natural example sentence",
-      "exampleEn": "English translation",
-      "usedCorrectly": true | false | null
-    }
-  ],
-  "proficiencyUpdate": {
-    "estimatedLevel": "N5"|"N4"|"N3"|"N2"|"N1",
-    "vocabularyScore": 0-100,
-    "grammarScore": 0-100,
-    "fluencyScore": 0-100,
-    "politenessScore": 0-100,
-    "strengths": ["..."],
-    "areasForImprovement": ["..."],
-    "recommendedFocus": ["..."]
-  } | null
+  "correctedJapanese": string|null,
+  "naturalAlternative": string|null,
+  "mistakeCategory": string|null,
+  "correctionExplanation": string|null,
+  "politenessNote": string|null,
+  "severity": "minor"|"moderate"|"major",
+  "extractedVocabulary": [{"word":"","baseForm":"","reading":"","meaning":"","partOfSpeech":"noun","jlptLevel":null,"contextLabel":"","usedCorrectly":null}]${assess ? `,
+  "proficiencyUpdate": {"estimatedLevel":"N5"|"N4"|"N3"|"N2"|"N1","vocabularyScore":0,"grammarScore":0,"fluencyScore":0,"politenessScore":0,"strengths":[],"areasForImprovement":[],"recommendedFocus":[]}` : `,
+  "proficiencyUpdate": null`}
 }`;
 
-  const recentMessages = input.history.slice(-14).map((m) => ({
+  const recentMessages = input.history.slice(-8).map((m) => ({
     role: m.speaker === "assistant" ? ("assistant" as const) : ("user" as const),
     content: m.originalText,
   }));
@@ -256,11 +230,11 @@ Return STRICT JSON matching this schema:
       ...recentMessages,
       {
         role: "user",
-        content: `[Detected script hint: ${input.detectedLanguage}] ${input.userText}`,
+        content: `[Hint: ${input.detectedLanguage}] ${input.userText}`,
       },
     ],
-    temperature: input.mode === "rapid" ? 0.75 : 0.45,
-    maxTokens: 1600,
+    temperature: isRapid ? 0.7 : 0.45,
+    maxTokens: isRapid ? 480 : assess ? 1050 : 780,
     jsonMode: true,
   });
 

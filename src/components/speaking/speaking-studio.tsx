@@ -80,8 +80,10 @@ export function SpeakingStudio({
   const [sendError, setSendError] = useState<string | null>(null);
   const [showHistory, setShowHistory] = useState(false);
   const [loadingConv, setLoadingConv] = useState(false);
+  const [autoSend, setAutoSend] = useState(false);
 
   const endRef = useRef<HTMLDivElement | null>(null);
+  const lastAutoSentRef = useRef<string>("");
 
   const loadConversations = useCallback(async () => {
     try {
@@ -159,12 +161,23 @@ export function SpeakingStudio({
     endRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages.length, sending]);
 
-  // Keep editable text synced when voice transcription arrives
+  // Keep editable text synced when voice transcription arrives (and optionally auto-send!)
   useEffect(() => {
     if (recorder.transcript) {
       setManualInput(recorder.transcript);
+      if (
+        autoSend &&
+        !recorder.isRecording &&
+        !recorder.isTranscribing &&
+        !sending &&
+        recorder.transcript !== lastAutoSentRef.current
+      ) {
+        lastAutoSentRef.current = recorder.transcript;
+        handleSend(recorder.transcript);
+      }
     }
-  }, [recorder.transcript]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [recorder.transcript, recorder.isRecording, recorder.isTranscribing, autoSend]);
 
   const startNewSession = async (nextMode = mode, nextTopic = topic) => {
     setSendError(null);
@@ -210,13 +223,33 @@ export function SpeakingStudio({
     setSending(true);
     setSendError(null);
 
+    // Show user's message IMMEDIATELY (optimistic UI) so the app feels instant
+    const tempId = `temp-${Date.now()}`;
+    const optimisticMsg: ConversationMessageRecord = {
+      id: tempId,
+      conversationId: conversation?.id || "pending",
+      userId: user?.id || "me",
+      speaker: "user",
+      originalText: text,
+      detectedLanguage: recorder.detectedLanguage,
+      furiganaSegments: null,
+      correctedText: null,
+      correctionExplanation: null,
+      mistakeCategory: null,
+      translation: null,
+      notes: null,
+      timestamp: new Date().toISOString(),
+    };
+    setMessages((prev) => [...prev, optimisticMsg]);
+    setManualInput("");
+    const duration = Math.max(5, recorder.durationSeconds || Math.round(text.length * 0.4));
+    recorder.discard();
+
     try {
       let activeConv = conversation;
       if (!activeConv) {
         activeConv = await startNewSession(mode, topic);
       }
-
-      const duration = Math.max(5, recorder.durationSeconds || Math.round(text.length * 0.4));
 
       const res = await fetch(`/api/conversations/${activeConv.id}/message`, {
         method: "POST",
@@ -235,14 +268,18 @@ export function SpeakingStudio({
       };
 
       if (!res.ok || !data.userMessage || !data.assistantMessage) {
-        // Preserve user's utterance so nothing is lost!
+        // Roll back optimistic bubble & restore exact transcript so nothing is lost!
+        setMessages((prev) => prev.filter((m) => m.id !== tempId));
+        setManualInput(text);
         setSendError(data.error || "Could not get AI response. Your transcript was preserved.");
         return;
       }
 
-      setMessages((prev) => [...prev, data.userMessage!, data.assistantMessage!]);
-      setManualInput("");
-      recorder.discard();
+      setMessages((prev) => [
+        ...prev.filter((m) => m.id !== tempId),
+        data.userMessage!,
+        data.assistantMessage!,
+      ]);
       loadConversations();
 
       // ONLY speak aloud if user explicitly turned AI voice output ON
@@ -250,6 +287,8 @@ export function SpeakingStudio({
         tts.speak(data.assistantMessage.originalText, data.assistantMessage.id);
       }
     } catch (err) {
+      setMessages((prev) => prev.filter((m) => m.id !== tempId));
+      setManualInput(text);
       setSendError(
         err instanceof Error
           ? err.message
@@ -675,6 +714,19 @@ export function SpeakingStudio({
                 <option value="ta-IN">Tamil</option>
               </select>
             )}
+
+            <button
+              type="button"
+              onClick={() => setAutoSend((v) => !v)}
+              title="Automatically send voice transcript right after transcription finishes"
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium border cursor-pointer ${
+                autoSend
+                  ? "bg-lavender border-line-lavender text-ink"
+                  : "bg-app border-line text-ink-muted"
+              }`}
+            >
+              Auto-send {autoSend ? "ON" : "OFF"}
+            </button>
 
             <button
               type="button"
