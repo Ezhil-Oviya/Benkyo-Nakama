@@ -4,7 +4,11 @@ const nextConfig: NextConfig = {
   reactStrictMode: true,
   serverExternalPackages: ["kuromoji", "pdf-parse", "mammoth"],
   outputFileTracingIncludes: {
-    "/api/**/*": ["./node_modules/kuromoji/dict/**/*"],
+    "/api/japanese/analyze": ["./node_modules/kuromoji/dict/*"],
+    "/api/conversations/[id]/message": ["./node_modules/kuromoji/dict/*"],
+    "/api/interviews": ["./node_modules/kuromoji/dict/*"],
+    "/api/interviews/[id]/turn": ["./node_modules/kuromoji/dict/*"],
+    "/api/reading/generate": ["./node_modules/kuromoji/dict/*"],
   },
   images: {
     unoptimized: true,

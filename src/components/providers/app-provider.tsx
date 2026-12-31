@@ -306,6 +306,42 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     };
   }, [refreshPendingCount, refreshUser]);
 
+  // Keep Supabase session alive indefinitely on mobile & desktop:
+  // silently refresh tokens every 40 min and whenever returning to the app.
+  useEffect(() => {
+    if (!user) return;
+    let lastRefreshMs = Date.now();
+
+    const silentKeepAlive = () => {
+      if (!navigator.onLine) return;
+      // Throttle visibility refreshes to at most once every 5 minutes
+      if (Date.now() - lastRefreshMs < 1000 * 60 * 5) return;
+      lastRefreshMs = Date.now();
+      fetch("/api/auth/refresh", { method: "POST", cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data: { user?: PublicUser } | null) => {
+          if (data?.user) {
+            setUser(data.user);
+            saveOfflineUser(data.user).catch(() => undefined);
+          }
+        })
+        .catch(() => undefined);
+    };
+
+    const interval = setInterval(silentKeepAlive, 1000 * 60 * 40);
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") {
+        silentKeepAlive();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [user?.id]);
+
   useEffect(() => {
     if (theme !== "system") return;
     const mq = window.matchMedia("(prefers-color-scheme: dark)");

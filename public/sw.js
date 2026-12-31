@@ -1,9 +1,10 @@
-const CACHE_NAME = "benkyo-nakama-v2";
+const CACHE_NAME = "benkyo-nakama-v3";
 const STATIC_ASSETS = [
   "/",
   "/dashboard",
   "/speak",
   "/rapid",
+  "/reading",
   "/vocabulary",
   "/kanji",
   "/grammar",

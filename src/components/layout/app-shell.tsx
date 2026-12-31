@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import {
   BarChart3,
   BookOpen,
+  BookOpenText,
   Briefcase,
   Download,
   Home,
@@ -34,6 +35,7 @@ const NAV_ITEMS = [
   { href: "/dashboard", label: "Dashboard", jp: "ホーム", icon: Home },
   { href: "/speak", label: "Speak with AI", jp: "会話", icon: Mic, primary: true },
   { href: "/rapid", label: "Rapid Conversation", jp: "フリートーク", icon: Zap },
+  { href: "/reading", label: "Reading Practice", jp: "読解", icon: BookOpenText },
   { href: "/vocabulary", label: "Vocabulary", jp: "語彙", icon: BookOpen },
   { href: "/kanji", label: "Kanji Learning", jp: "漢字", icon: Languages },
   { href: "/grammar", label: "Grammar Analysis", jp: "文法分析", icon: Sparkles },

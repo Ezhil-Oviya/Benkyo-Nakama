@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { signSessionToken, verifyPassword } from "@/lib/auth/crypto";
-import { setLocalSessionCookie } from "@/lib/auth/session";
+import { setLocalSessionCookie, setSupabaseSessionCookies } from "@/lib/auth/session";
 import { isSupabaseConfigured } from "@/lib/config/env";
 import { ensureSupabaseUserProfile, findUserByEmail } from "@/lib/db/repository";
 import { getSupabaseAdmin } from "@/lib/db/supabase";
@@ -39,15 +39,9 @@ export async function POST(req: Request) {
         email: email.trim().toLowerCase(),
       });
       const response = NextResponse.json({ user });
-      const isHttps =
-        process.env.NEXT_PUBLIC_APP_URL?.startsWith("https://") ??
-        process.env.NODE_ENV === "production";
-      response.cookies.set("bn_sb_access", data.session.access_token, {
-        httpOnly: true,
-        sameSite: "lax",
-        secure: isHttps,
-        path: "/",
-        maxAge: 60 * 60 * 24 * 7,
+      setSupabaseSessionCookies(response, {
+        access_token: data.session.access_token,
+        refresh_token: data.session.refresh_token,
       });
       return response;
     }

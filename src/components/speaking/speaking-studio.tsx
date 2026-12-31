@@ -819,7 +819,7 @@ export function SpeakingStudio({
                   handleSend();
                 }
               }}
-              placeholder="Speak or type in Japanese, English, or Tamil..."
+              placeholder="Speak or type..."
               className="flex-1 min-w-0 max-h-32 py-2.5 px-1 bg-transparent text-sm text-ink placeholder:text-ink-muted resize-none focus:outline-none jp-text-plain leading-snug"
             />
 

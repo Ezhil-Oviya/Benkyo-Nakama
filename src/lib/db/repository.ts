@@ -1089,6 +1089,63 @@ export async function listProgressMetrics(userId: string): Promise<UserProgressR
     .sort((a, b) => a.recordedAt.localeCompare(b.recordedAt));
 }
 
+export async function listReadingStories(userId: string): Promise<Array<Record<string, unknown>>> {
+  if (isSupabaseConfigured()) {
+    const supabase = getSupabaseAdmin();
+    const { data, error } = await supabase
+      .from("user_progress")
+      .select("*")
+      .eq("user_id", userId)
+      .eq("metric", "reading_story")
+      .order("recorded_at", { ascending: false });
+    if (error) throw error;
+    return (data || []).map((row) => ({
+      ...((row.metadata as Record<string, unknown>) || {}),
+      id: String(row.id),
+      createdAt: String(row.recorded_at),
+    }));
+  }
+  const db = readLocalDb();
+  return db.userProgress
+    .filter((p) => p.userId === userId && p.metric === "reading_story")
+    .sort((a, b) => b.recordedAt.localeCompare(a.recordedAt))
+    .map((p) => ({
+      ...(p.metadata || {}),
+      id: p.id,
+      createdAt: p.recordedAt,
+    }));
+}
+
+export async function saveReadingStory(
+  userId: string,
+  story: Record<string, unknown>
+): Promise<Record<string, unknown>> {
+  const saved = await recordProgressMetric(userId, "reading_story", 1, story);
+  return {
+    ...story,
+    id: saved.id,
+    createdAt: saved.recordedAt,
+  };
+}
+
+export async function deleteReadingStory(userId: string, storyId: string): Promise<void> {
+  if (isSupabaseConfigured()) {
+    const supabase = getSupabaseAdmin();
+    await supabase
+      .from("user_progress")
+      .delete()
+      .eq("id", storyId)
+      .eq("user_id", userId)
+      .eq("metric", "reading_story");
+    return;
+  }
+  await mutateLocalDb((db) => {
+    db.userProgress = db.userProgress.filter(
+      (p) => !(p.id === storyId && p.userId === userId && p.metric === "reading_story")
+    );
+  });
+}
+
 // ============================================================================
 // Resumes
 // ============================================================================

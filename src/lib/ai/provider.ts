@@ -324,23 +324,45 @@ export async function generateCompletion(
   return { text, provider };
 }
 
+function tryParseRepairedJson(candidate: string): unknown {
+  try {
+    return JSON.parse(candidate);
+  } catch {
+    // Repair common LLM glitches: trailing commas before } or ], raw control chars inside strings
+    const cleaned = candidate
+      .replace(/,\s*([}\]])/g, "$1")
+      .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, " ");
+    return JSON.parse(cleaned);
+  }
+}
+
 export function extractJsonFromText(raw: string): unknown {
   const trimmed = raw.trim();
-  // Direct parse first
-  try {
-    return JSON.parse(trimmed);
-  } catch {
-    // Strip markdown code fences if present
-    const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
-    if (fenced && fenced[1]) {
-      return JSON.parse(fenced[1].trim());
-    }
-    // Extract outermost JSON object
-    const start = trimmed.indexOf("{");
-    const end = trimmed.lastIndexOf("}");
-    if (start !== -1 && end > start) {
-      return JSON.parse(trimmed.slice(start, end + 1));
-    }
-    throw new AIProviderError("AI returned invalid JSON structure.");
+  const attempts: string[] = [trimmed];
+
+  // Strip markdown code fences if present
+  const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  if (fenced && fenced[1]) {
+    attempts.push(fenced[1].trim());
   }
+
+  // Extract outermost JSON object
+  const start = trimmed.indexOf("{");
+  const end = trimmed.lastIndexOf("}");
+  if (start !== -1 && end > start) {
+    attempts.push(trimmed.slice(start, end + 1));
+  }
+
+  for (const candidate of attempts) {
+    try {
+      return tryParseRepairedJson(candidate);
+    } catch {
+      // try next strategy
+    }
+  }
+
+  throw new AIProviderError(
+    "The AI response was cut off or formatted unexpectedly. Please try again.",
+    502
+  );
 }

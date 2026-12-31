@@ -3,7 +3,7 @@ import fs from "fs";
 import path from "path";
 
 const SESSION_COOKIE_NAME = "bn_session";
-const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 14; // 14 days
+const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 365; // 1 year persistent session
 
 function getSessionSecret(): string {
   if (process.env.SESSION_SECRET && process.env.SESSION_SECRET.length >= 16) {
