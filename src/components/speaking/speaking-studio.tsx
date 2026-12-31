@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   AlertCircle,
+  ArrowDown,
   History,
   Loader2,
   Mic,
@@ -11,6 +12,7 @@ import {
   Plus,
   RotateCcw,
   Send,
+  SlidersHorizontal,
   Square,
   Trash2,
   Volume2,
@@ -38,21 +40,6 @@ import type {
   ConversationRecord,
 } from "@/types/domain";
 
-const TOPICS = [
-  "Daily life",
-  "University",
-  "Work",
-  "Food",
-  "Movies",
-  "Travel",
-  "Shopping",
-  "Friends",
-  "Hobbies",
-  "Japanese culture",
-  "Workplace communication",
-  "Everyday situations in Japan",
-];
-
 function formatDuration(sec: number): string {
   const m = Math.floor(sec / 60);
   const s = sec % 60;
@@ -71,7 +58,6 @@ export function SpeakingStudio({
   const recorder = useVoiceRecorder();
 
   const [mode, setMode] = useState<ConversationMode>(initialMode);
-  const [topic, setTopic] = useState<string>("Daily life");
   const [conversation, setConversation] = useState<ConversationRecord | null>(null);
   const [conversations, setConversations] = useState<ConversationRecord[]>([]);
   const [messages, setMessages] = useState<ConversationMessageRecord[]>([]);
@@ -79,12 +65,26 @@ export function SpeakingStudio({
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
   const [showHistory, setShowHistory] = useState(false);
+  const [showOptions, setShowOptions] = useState(false);
+  const [showScrollDown, setShowScrollDown] = useState(false);
   const [loadingConv, setLoadingConv] = useState(false);
   const [autoSend, setAutoSend] = useState(false);
   const [msgFuriganaOverrides, setMsgFuriganaOverrides] = useState<Record<string, boolean>>({});
 
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const endRef = useRef<HTMLDivElement | null>(null);
   const lastAutoSentRef = useRef<string>("");
+
+  const handleScroll = useCallback(() => {
+    const el = scrollContainerRef.current;
+    if (!el) return;
+    const distFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    setShowScrollDown(distFromBottom > 120);
+  }, []);
+
+  const scrollToBottom = useCallback(() => {
+    endRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, []);
 
   const loadConversations = useCallback(async () => {
     try {
@@ -117,7 +117,6 @@ export function SpeakingStudio({
         if (found) {
           setConversation(found);
           setMessages(cachedMsgs);
-          if (found.topic) setTopic(found.topic);
           setMode(found.conversationMode);
         }
         return;
@@ -130,7 +129,6 @@ export function SpeakingStudio({
         };
         setConversation(data.conversation);
         setMessages(data.messages);
-        if (data.conversation.topic) setTopic(data.conversation.topic);
         setMode(data.conversation.conversationMode);
         await cacheMessages(data.messages);
       }
@@ -141,14 +139,19 @@ export function SpeakingStudio({
 
   // Restore unsent speaking draft automatically
   useEffect(() => {
-    getMeta<string>("speaking_draft").then((draft) => {
-      if (draft && !manualInput) setManualInput(draft);
-    });
+    getMeta<string>("speaking_draft")
+      .then((draft) => {
+        if (draft && !manualInput) setManualInput(draft);
+      })
+      .catch(() => undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
-    setMeta("speaking_draft", manualInput).catch(() => undefined);
+    const timer = setTimeout(() => {
+      setMeta("speaking_draft", manualInput).catch(() => undefined);
+    }, 300);
+    return () => clearTimeout(timer);
   }, [manualInput]);
 
   useEffect(() => {
@@ -180,15 +183,15 @@ export function SpeakingStudio({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [recorder.transcript, recorder.isRecording, recorder.isTranscribing, autoSend]);
 
-  const startNewSession = async (nextMode = mode, nextTopic = topic) => {
+  const startNewSession = async (nextMode = mode) => {
     setSendError(null);
     const res = await fetch("/api/conversations", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         conversationMode: nextMode,
-        topic: nextTopic,
-        title: `${nextTopic} (${nextMode === "rapid" ? "Rapid" : "Learning"})`,
+        topic: null,
+        title: nextMode === "rapid" ? "Rapid Conversation" : "Learning Session",
       }),
     });
     if (res.ok) {
@@ -249,7 +252,7 @@ export function SpeakingStudio({
     try {
       let activeConv = conversation;
       if (!activeConv) {
-        activeConv = await startNewSession(mode, topic);
+        activeConv = await startNewSession(mode);
       }
 
       const res = await fetch(`/api/conversations/${activeConv.id}/message`, {
@@ -312,99 +315,91 @@ export function SpeakingStudio({
   const isRapid = mode === "rapid";
 
   return (
-    <div className="space-y-4">
+    <div className="relative flex-1 min-h-0 flex flex-col">
       <IntegrationNotice requireAI requireOnline />
 
-      {/* Top Controls Bar: Mode Switcher + Topic + History + Voice Controls */}
-      <div className="surface-card p-3.5 flex flex-wrap items-center justify-between gap-3">
+      {/* Compact Sticky Mode Header (edge-to-edge calm bar, no outer box border) */}
+      <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-line/80">
         {/* Mode Switcher */}
         <div
-          className="inline-flex p-1 rounded-xl bg-app border border-line"
+          className="inline-flex p-1 rounded-full bg-surface border border-line"
           role="group"
           aria-label="Conversation mode"
         >
           <button
             type="button"
             onClick={() => handleModeSwitch("learning")}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium transition-colors cursor-pointer ${
               !isRapid
                 ? "bg-lavender text-ink border border-line-lavender"
-                : "text-ink-muted hover:text-ink"
+                : "text-ink-muted hover:text-ink border border-transparent"
             }`}
           >
             <GraduationCap className="w-3.5 h-3.5" />
-            Learning Mode
+            <span>Learning</span>
+            <span className="hidden sm:inline">Mode</span>
           </button>
           <button
             type="button"
             onClick={() => handleModeSwitch("rapid")}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium transition-colors cursor-pointer ${
               isRapid
                 ? "bg-pink text-ink border border-line-pink"
-                : "text-ink-muted hover:text-ink"
+                : "text-ink-muted hover:text-ink border border-transparent"
             }`}
           >
             <Zap className="w-3.5 h-3.5" />
-            Rapid Conversation
+            <span>Rapid</span>
+            <span className="hidden sm:inline">Conversation</span>
           </button>
         </div>
 
-        {/* Topic + Session Controls */}
-        <div className="flex flex-wrap items-center gap-2">
-          <select
-            aria-label="Conversation topic"
-            value={topic}
-            onChange={(e) => setTopic(e.target.value)}
-            className="px-3 py-1.5 rounded-xl bg-app border border-line text-xs font-medium text-ink"
-          >
-            {TOPICS.map((t) => (
-              <option key={t} value={t}>
-                {t}
-              </option>
-            ))}
-          </select>
-
+        {/* Session Controls */}
+        <div className="flex items-center gap-1.5 sm:gap-2">
+          <span className="hidden md:inline text-[11px] text-ink-muted mr-1">
+            {user?.estimatedLevel || "N5"} · {user?.preferences.explanationLanguage === "ta" ? "Tamil" : "English"}
+          </span>
           <button
             type="button"
-            onClick={() => startNewSession(mode, topic)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-app border border-line text-xs font-medium text-ink hover:bg-warm transition-colors cursor-pointer"
+            onClick={() => startNewSession(mode)}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-surface border border-line text-xs font-medium text-ink hover:bg-warm transition-colors cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
-            New session
+            <span className="hidden sm:inline">New chat</span>
+            <span className="sm:hidden">New</span>
           </button>
-
           <button
             type="button"
             onClick={() => setShowHistory((s) => !s)}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-medium transition-colors cursor-pointer ${
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-medium transition-colors cursor-pointer ${
               showHistory
                 ? "bg-lavender border-line-lavender text-ink"
-                : "bg-app border-line text-ink-secondary hover:bg-warm"
+                : "bg-surface border-line text-ink-secondary hover:bg-warm"
             }`}
           >
             <History className="w-3.5 h-3.5" />
-            History ({conversations.length})
+            <span>{conversations.length}</span>
           </button>
         </div>
       </div>
 
-      {/* Collapsible Conversation History */}
+      {/* Collapsible Conversation History Drawer */}
       {showHistory && (
-        <div className="surface-card p-4 space-y-2.5 animate-fade-in">
+        <div className="shrink-0 mt-2 p-3.5 rounded-2xl bg-surface border border-line shadow-sm space-y-2 animate-fade-in">
           <div className="flex items-center justify-between">
             <h2 className="text-xs font-semibold text-ink-secondary uppercase tracking-wider">
               Saved Conversations
             </h2>
-            <span className="text-[11px] text-ink-muted">Click any session to resume</span>
+            <span className="text-[11px] text-ink-muted">Tap to resume</span>
           </div>
           {conversations.length === 0 ? (
-            <p className="text-xs text-ink-muted py-2">No saved conversations yet.</p>
+            <p className="text-xs text-ink-muted py-1">No saved conversations yet.</p>
           ) : (
-            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2 max-h-56 overflow-y-auto">
+            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2 max-h-44 overflow-y-auto">
               {conversations.map((c) => (
                 <div
                   key={c.id}
-                  className={`p-3 rounded-xl border flex items-center justify-between gap-2 ${
+                  className={`p-2.5 rounded-xl border flex items-center justify-between gap-2 ${
                     conversation?.id === c.id
                       ? "bg-lavender border-line-lavender"
                       : "bg-app border-line hover:bg-warm"
@@ -439,42 +434,20 @@ export function SpeakingStudio({
         </div>
       )}
 
-      {/* Mode Description Strip */}
+      {/* Independently Scrollable Conversation Stream (ONLY scrollable area) */}
       <div
-        className={`px-4 py-2.5 rounded-xl text-xs flex flex-wrap items-center justify-between gap-2 border ${
-          isRapid
-            ? "bg-pink/45 border-line-pink text-ink-secondary"
-            : "bg-lavender/50 border-line-lavender text-ink-secondary"
-        }`}
+        ref={scrollContainerRef}
+        onScroll={handleScroll}
+        className="flex-1 min-h-0 overflow-y-auto px-1 sm:px-3 py-4 sm:py-6"
       >
-        <span>
-          {isRapid ? (
-            <>
-              <strong className="text-ink">Rapid Conversation Mode:</strong> Uninterrupted natural
-              flow like talking with a Japanese friend or colleague. Grammar corrections stay hidden.
-            </>
-          ) : (
-            <>
-              <strong className="text-ink">Learning Mode:</strong> Contextual grammar feedback,
-              natural phrasing, furigana readings, and automatic vocabulary tracking.
-            </>
-          )}
-        </span>
-        <span className="text-[11px] text-ink-muted">
-          Level: {user?.estimatedLevel || "N5"} · Explain in:{" "}
-          {user?.preferences.explanationLanguage === "ta" ? "Tamil" : "English"}
-        </span>
-      </div>
-
-      {/* Main Conversation Transcript */}
-      <div className="surface-card min-h-[340px] max-h-[54vh] overflow-y-auto p-4 sm:p-6 space-y-5">
+        <div className="max-w-3xl mx-auto space-y-5 pb-4">
         {loadingConv ? (
-          <div className="h-60 flex items-center justify-center text-ink-muted text-sm gap-2">
+          <div className="h-full min-h-[200px] flex items-center justify-center text-ink-muted text-sm gap-2">
             <Loader2 className="w-4 h-4 animate-spin" />
             Loading conversation...
           </div>
         ) : messages.length === 0 ? (
-          <div className="h-60 flex flex-col items-center justify-center text-center gap-3 px-4">
+          <div className="h-full min-h-[200px] flex flex-col items-center justify-center text-center gap-3 px-4">
             <div className="w-12 h-12 rounded-2xl bg-lavender flex items-center justify-center text-accent text-2xl jp-text-plain">
               話
             </div>
@@ -651,147 +624,189 @@ export function SpeakingStudio({
             Thinking of a natural reply...
           </div>
         )}
-        <div ref={endRef} />
+          <div ref={endRef} />
+        </div>
       </div>
 
-      {/* Voice Control Deck */}
-      <div className="surface-card p-4 sm:p-5 space-y-3.5">
-        {(recorder.error || sendError || tts.error) && (
-          <div className="p-3 rounded-xl bg-bad-bg text-bad text-xs flex items-start gap-2">
-            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-            <span>{recorder.error || sendError || tts.error}</span>
-          </div>
-        )}
+      {/* Floating Scroll-to-Bottom Button (appears whenever scrolled up, like ChatGPT) */}
+      {showScrollDown && (
+        <div className="flex justify-center -mb-2 z-20 pointer-events-none">
+          <button
+            type="button"
+            onClick={scrollToBottom}
+            aria-label="Scroll to latest message"
+            className="pointer-events-auto w-9 h-9 rounded-full bg-surface border border-line shadow-md flex items-center justify-center text-ink-secondary hover:text-ink hover:bg-lavender transition-colors cursor-pointer"
+          >
+            <ArrowDown className="w-4 h-4" />
+          </button>
+        </div>
+      )}
 
-        {/* Live Recording Status & Voice Activity Indicator */}
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            {/* Prominent Microphone Button */}
-            <button
-              type="button"
-              onClick={recorder.isRecording ? recorder.stopRecording : recorder.startRecording}
-              disabled={recorder.isTranscribing || sending}
-              aria-label={recorder.isRecording ? "Stop recording" : "Start voice recording"}
-              className={`w-14 h-14 rounded-2xl flex items-center justify-center transition-all cursor-pointer disabled:opacity-50 ${
-                recorder.isRecording
-                  ? "bg-accent-pink text-white recording-pulse"
-                  : "bg-accent text-accent-contrast hover:bg-accent-hover shadow-sm"
-              }`}
-            >
-              {recorder.isTranscribing ? (
-                <Loader2 className="w-6 h-6 animate-spin" />
-              ) : recorder.isRecording ? (
-                <MicOff className="w-6 h-6" />
-              ) : (
-                <Mic className="w-6 h-6" />
-              )}
-            </button>
+      {/* Separate Sticky Floating Pill Composer (NEVER moves when scrolling chat) */}
+      <div className="shrink-0 pt-2 pb-1 z-20">
+        <div className="max-w-3xl mx-auto space-y-2">
+          {/* Error / Live Recording / Detected Language status chip strip */}
+          {(recorder.error || sendError || tts.error) && (
+            <div className="px-3.5 py-2.5 rounded-2xl bg-bad-bg text-bad text-xs flex items-start gap-2 border border-bad/15">
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>{recorder.error || sendError || tts.error}</span>
+            </div>
+          )}
 
-            <div className="space-y-1">
-              <div className="flex items-center gap-2 text-xs font-medium">
-                <span>
-                  {recorder.isTranscribing
-                    ? "Transcribing speech..."
-                    : recorder.isRecording
-                      ? "Listening..."
-                      : "Tap microphone to speak"}
-                </span>
+          {(recorder.isRecording || recorder.isTranscribing || manualInput || recorder.transcript || tts.speakingId) && (
+            <div className="flex flex-wrap items-center justify-between gap-2 px-3 text-[11px] text-ink-secondary">
+              <div className="flex items-center gap-2">
                 {recorder.isRecording && (
-                  <span className="px-2 py-0.5 rounded-full bg-pink text-ink font-mono text-[11px]">
-                    {formatDuration(recorder.durationSeconds)}
+                  <>
+                    <div className="flex items-center gap-0.5 h-3.5" aria-hidden="true">
+                      {[0.4, 0.8, 1, 0.7, 0.5].map((w, i) => (
+                        <span
+                          key={i}
+                          className="w-0.5 rounded-full bg-accent-pink transition-all duration-100"
+                          style={{ height: `${Math.max(4, Math.round(4 + recorder.audioLevel * w * 12))}px` }}
+                        />
+                      ))}
+                    </div>
+                    <span className="font-medium text-accent-pink">
+                      Listening · {formatDuration(recorder.durationSeconds)}
+                    </span>
+                  </>
+                )}
+                {recorder.isTranscribing && (
+                  <span className="inline-flex items-center gap-1.5 text-accent font-medium">
+                    <Loader2 className="w-3 h-3 animate-spin" />
+                    Transcribing...
+                  </span>
+                )}
+                {!recorder.isRecording && !recorder.isTranscribing && (manualInput || recorder.transcript) && (
+                  <span className="px-2 py-0.5 rounded-full bg-lavender text-ink-secondary">
+                    {formatDetectedLanguageLabel(recorder.detectedLanguage)}
                   </span>
                 )}
               </div>
 
-              {/* Voice Activity Bars */}
-              <div className="flex items-center gap-1 h-4" aria-hidden="true">
-                {[0.3, 0.6, 1, 0.75, 0.5, 0.85, 0.4].map((weight, i) => (
-                  <span
-                    key={i}
-                    className="w-1 rounded-full bg-accent transition-all duration-100"
-                    style={{
-                      height: recorder.isRecording
-                        ? `${Math.max(4, Math.round(4 + recorder.audioLevel * weight * 14))}px`
-                        : "4px",
-                      opacity: recorder.isRecording ? 0.9 : 0.3,
+              <div className="flex items-center gap-2">
+                {tts.speakingId && (
+                  <button
+                    type="button"
+                    onClick={tts.stop}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-bad-bg text-bad font-medium cursor-pointer"
+                  >
+                    <Square className="w-2.5 h-2.5 fill-current" />
+                    Stop audio
+                  </button>
+                )}
+                {(manualInput || recorder.transcript) && !recorder.isRecording && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setManualInput("");
+                      recorder.discard();
                     }}
-                  />
-                ))}
-                <span className="text-[11px] text-ink-muted ml-2">
-                  {recorder.useServerSTT
-                    ? "Auto-detect: JA / EN / TA"
-                    : `Browser STT (${recorder.speechHint === "auto" ? "ja-JP default" : recorder.speechHint})`}
-                </span>
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full hover:bg-warm text-ink-muted hover:text-ink cursor-pointer"
+                  >
+                    <RotateCcw className="w-3 h-3" />
+                    Clear
+                  </button>
+                )}
               </div>
             </div>
-          </div>
+          )}
 
-          {/* Right Controls: Browser language hint (only if no server STT) + Voice output toggle */}
-          <div className="flex flex-wrap items-center gap-2">
-            {!recorder.useServerSTT && (
-              <select
-                aria-label="Browser speech recognition hint"
-                value={recorder.speechHint}
-                onChange={(e) =>
-                  recorder.setSpeechHint(e.target.value as "auto" | "ja-JP" | "en-US" | "ta-IN")
-                }
-                className="px-2.5 py-1.5 rounded-xl bg-app border border-line text-[11px] text-ink-secondary"
-              >
-                <option value="auto">Auto (JA)</option>
-                <option value="ja-JP">Japanese</option>
-                <option value="en-US">English</option>
-                <option value="ta-IN">Tamil</option>
-              </select>
-            )}
+          {/* Expandable Options Bar (Furigana / Auto-send / AI Voice / Browser STT hint) */}
+          {showOptions && (
+            <div className="p-3 rounded-2xl bg-surface border border-line shadow-sm flex flex-wrap items-center justify-between gap-2.5 text-xs animate-fade-in">
+              <div className="flex items-center gap-2">
+                <span className="text-ink-secondary font-medium">
+                  Need furigana (<span className="jp-text-plain">ふりがな</span>)?
+                </span>
+                <div className="inline-flex p-0.5 rounded-lg bg-app border border-line" role="group" aria-label="Show furigana in chat">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMsgFuriganaOverrides({});
+                      updatePreferences({ furiganaEnabled: true });
+                    }}
+                    className={`px-2.5 py-0.5 rounded-md text-[11px] font-medium cursor-pointer ${
+                      furiganaEnabled ? "bg-lavender text-ink border border-line-lavender" : "text-ink-muted"
+                    }`}
+                  >
+                    Yes
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMsgFuriganaOverrides({});
+                      updatePreferences({ furiganaEnabled: false });
+                    }}
+                    className={`px-2.5 py-0.5 rounded-md text-[11px] font-medium cursor-pointer ${
+                      !furiganaEnabled ? "bg-pink text-ink border border-line-pink" : "text-ink-muted"
+                    }`}
+                  >
+                    No
+                  </button>
+                </div>
+              </div>
 
+              <div className="flex flex-wrap items-center gap-1.5">
+                {!recorder.useServerSTT && (
+                  <select
+                    aria-label="Browser speech recognition hint"
+                    value={recorder.speechHint}
+                    onChange={(e) =>
+                      recorder.setSpeechHint(e.target.value as "auto" | "ja-JP" | "en-US" | "ta-IN")
+                    }
+                    className="px-2 py-1 rounded-lg bg-app border border-line text-[11px] text-ink-secondary"
+                  >
+                    <option value="auto">Auto (JA)</option>
+                    <option value="ja-JP">Japanese</option>
+                    <option value="en-US">English</option>
+                    <option value="ta-IN">Tamil</option>
+                  </select>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setAutoSend((v) => !v)}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-medium border cursor-pointer ${
+                    autoSend ? "bg-lavender border-line-lavender text-ink" : "bg-app border-line text-ink-muted"
+                  }`}
+                >
+                  Auto-send {autoSend ? "ON" : "OFF"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => updatePreferences({ voiceOutputEnabled: !voiceOutputEnabled })}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-medium border cursor-pointer ${
+                    voiceOutputEnabled ? "bg-pink border-line-pink text-ink" : "bg-app border-line text-ink-muted"
+                  }`}
+                >
+                  {voiceOutputEnabled ? <Volume2 className="w-3 h-3 text-accent-pink" /> : <VolumeX className="w-3 h-3" />}
+                  Voice {voiceOutputEnabled ? "ON" : "OFF"}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Floating ChatGPT-Style Pill Bar */}
+          <div className="flex items-end gap-2 px-2.5 sm:px-3 py-2 rounded-[28px] bg-surface border border-line shadow-[0_8px_30px_rgba(57,54,65,0.09)] dark:shadow-[0_10px_32px_rgba(12,9,18,0.45)] focus-within:border-accent/60 transition-colors">
+            {/* Options Toggle Button (Furigana, Auto-send, Voice) */}
             <button
               type="button"
-              onClick={() => setAutoSend((v) => !v)}
-              title="Automatically send voice transcript right after transcription finishes"
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium border cursor-pointer ${
-                autoSend
-                  ? "bg-lavender border-line-lavender text-ink"
-                  : "bg-app border-line text-ink-muted"
+              onClick={() => setShowOptions((o) => !o)}
+              title="Furigana, Auto-send & Voice options"
+              aria-label="Open chat options"
+              className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 transition-colors cursor-pointer ${
+                showOptions
+                  ? "bg-lavender text-accent"
+                  : "text-ink-secondary hover:bg-warm hover:text-ink"
               }`}
             >
-              Auto-send {autoSend ? "ON" : "OFF"}
+              <SlidersHorizontal className="w-4 h-4" />
             </button>
 
-            <button
-              type="button"
-              onClick={() => updatePreferences({ voiceOutputEnabled: !voiceOutputEnabled })}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium border cursor-pointer ${
-                voiceOutputEnabled
-                  ? "bg-pink border-line-pink text-ink"
-                  : "bg-app border-line text-ink-muted"
-              }`}
-            >
-              {voiceOutputEnabled ? (
-                <Volume2 className="w-3.5 h-3.5 text-accent-pink" />
-              ) : (
-                <VolumeX className="w-3.5 h-3.5" />
-              )}
-              AI Voice {voiceOutputEnabled ? "ON" : "OFF"}
-            </button>
-
-            {tts.speakingId && (
-              <button
-                type="button"
-                onClick={tts.stop}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-bad-bg text-bad text-xs font-medium cursor-pointer"
-              >
-                <Square className="w-3 h-3 fill-current" />
-                Stop audio
-              </button>
-            )}
-          </div>
-        </div>
-
-        {/* Live Transcript / Editable Input Box */}
-        <div className="space-y-2">
-          <div className="relative">
+            {/* Typing / Live Transcript Input */}
             <textarea
-              rows={2}
+              rows={1}
               value={
                 recorder.interimTranscript
                   ? `${manualInput} ${recorder.interimTranscript}`.trim()
@@ -804,80 +819,49 @@ export function SpeakingStudio({
                   handleSend();
                 }
               }}
-              placeholder="Your spoken Japanese, English, or Tamil transcript appears here (you can also edit or type directly)..."
-              className="w-full px-4 py-3 rounded-2xl bg-app border border-line text-sm text-ink resize-none focus:border-accent jp-text-plain"
+              placeholder="Speak or type in Japanese, English, or Tamil..."
+              className="flex-1 min-w-0 max-h-32 py-2.5 px-1 bg-transparent text-sm text-ink placeholder:text-ink-muted resize-none focus:outline-none jp-text-plain leading-snug"
             />
-          </div>
 
-          {/* In-chat-box Furigana Preference Prompt */}
-          <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-app/80 border border-line text-xs">
-            <span className="text-ink-secondary font-medium">
-              Need furigana (<span className="jp-text-plain">ふりがな</span>) for Japanese messages?
-            </span>
-            <div className="inline-flex p-0.5 rounded-lg bg-surface border border-line" role="group" aria-label="Show furigana in chat">
-              <button
-                type="button"
-                onClick={() => {
-                  setMsgFuriganaOverrides({});
-                  updatePreferences({ furiganaEnabled: true });
-                }}
-                className={`px-3 py-1 rounded-md text-[11px] font-medium cursor-pointer transition-colors ${
-                  furiganaEnabled
-                    ? "bg-lavender text-ink border border-line-lavender"
-                    : "text-ink-muted hover:text-ink"
-                }`}
-              >
-                Yes
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setMsgFuriganaOverrides({});
-                  updatePreferences({ furiganaEnabled: false });
-                }}
-                className={`px-3 py-1 rounded-md text-[11px] font-medium cursor-pointer transition-colors ${
-                  !furiganaEnabled
-                    ? "bg-pink text-ink border border-line-pink"
-                    : "text-ink-muted hover:text-ink"
-                }`}
-              >
-                No
-              </button>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-xs text-ink-muted">
-              {(manualInput || recorder.transcript) && (
-                <>
-                  <span className="px-2 py-0.5 rounded-full bg-lavender text-ink-secondary">
-                    Detected: {formatDetectedLanguageLabel(recorder.detectedLanguage)}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setManualInput("");
-                      recorder.discard();
-                    }}
-                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg hover:bg-warm text-ink-secondary cursor-pointer"
-                  >
-                    <RotateCcw className="w-3 h-3" />
-                    Discard / Repeat
-                  </button>
-                </>
+            {/* Microphone Button (always sticky & accessible!) */}
+            <button
+              type="button"
+              onClick={recorder.isRecording ? recorder.stopRecording : recorder.startRecording}
+              disabled={recorder.isTranscribing || sending}
+              aria-label={recorder.isRecording ? "Stop recording" : "Start voice recording"}
+              title={recorder.isRecording ? "Stop recording" : "Tap to speak (JA / EN / TA)"}
+              className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 transition-all cursor-pointer disabled:opacity-50 ${
+                recorder.isRecording
+                  ? "bg-accent-pink text-white recording-pulse"
+                  : "text-ink-secondary hover:bg-lavender hover:text-accent"
+              }`}
+            >
+              {recorder.isTranscribing ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : recorder.isRecording ? (
+                <MicOff className="w-4 h-4" />
+              ) : (
+                <Mic className="w-5 h-5" />
               )}
-            </div>
+            </button>
 
+            {/* Prominent Circular Send Button */}
             <button
               type="button"
               disabled={!manualInput.trim() || sending || recorder.isRecording}
               onClick={() => handleSend()}
-              className="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-accent text-accent-contrast text-sm font-medium hover:bg-accent-hover transition-colors disabled:opacity-50 cursor-pointer"
+              aria-label="Send message"
+              title="Send message"
+              className="w-10 h-10 rounded-full bg-accent text-accent-contrast flex items-center justify-center shrink-0 hover:bg-accent-hover transition-colors disabled:opacity-35 cursor-pointer"
             >
               {sending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
-              Send utterance
             </button>
           </div>
+
+          <p className="text-[10px] text-center text-ink-muted">
+            {isRapid ? "Rapid Mode · no interruptions" : "Learning Mode · tap sliders icon for furigana & voice"}
+            {!recorder.useServerSTT ? " · Browser STT" : " · Auto-detect JA/EN/TA"}
+          </p>
         </div>
       </div>
     </div>
