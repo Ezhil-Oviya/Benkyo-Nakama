@@ -89,7 +89,7 @@ export default function ProgressPage() {
     >
       <div className="space-y-6">
         {/* Proficiency Profile */}
-        <section className="surface-lavender p-6 grid md:grid-cols-12 gap-6 items-start">
+        <section className="surface-lavender p-4 sm:p-6 grid md:grid-cols-12 gap-4 sm:gap-6 items-start">
           <div className="md:col-span-4 space-y-2">
             <div className="text-xs font-medium text-ink-secondary uppercase tracking-wider">
               Estimated Proficiency
@@ -130,10 +130,10 @@ export default function ProgressPage() {
         </section>
 
         {/* Charts Grid */}
-        <div className="grid lg:grid-cols-2 gap-5">
-          <div className="surface-card p-5 space-y-3">
+        <div className="grid lg:grid-cols-2 gap-4 sm:gap-5">
+          <div className="surface-card p-4 sm:p-5 space-y-3 min-w-0">
             <h2 className="text-sm font-semibold">Speaking Duration (Last 7 Days)</h2>
-            <div className="h-56 w-full">
+            <div className="h-48 sm:h-56 w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={data?.weekly || []}>
                   <CartesianGrid strokeDasharray="3 3" stroke="var(--border-subtle)" vertical={false} />
@@ -146,9 +146,9 @@ export default function ProgressPage() {
             </div>
           </div>
 
-          <div className="surface-card p-5 space-y-3">
+          <div className="surface-card p-4 sm:p-5 space-y-3 min-w-0">
             <h2 className="text-sm font-semibold">Vocabulary Acquisition (Last 7 Days)</h2>
-            <div className="h-56 w-full">
+            <div className="h-48 sm:h-56 w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={data?.weekly || []}>
                   <CartesianGrid strokeDasharray="3 3" stroke="var(--border-subtle)" vertical={false} />
@@ -161,9 +161,9 @@ export default function ProgressPage() {
             </div>
           </div>
 
-          <div className="surface-card p-5 space-y-3">
+          <div className="surface-card p-4 sm:p-5 space-y-3 min-w-0">
             <h2 className="text-sm font-semibold">Conversation Frequency (Last 7 Days)</h2>
-            <div className="h-56 w-full">
+            <div className="h-48 sm:h-56 w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={data?.weekly || []}>
                   <CartesianGrid strokeDasharray="3 3" stroke="var(--border-subtle)" vertical={false} />
@@ -176,10 +176,10 @@ export default function ProgressPage() {
             </div>
           </div>
 
-          <div className="surface-card p-5 space-y-3">
+          <div className="surface-card p-4 sm:p-5 space-y-3 min-w-0">
             <h2 className="text-sm font-semibold">Interview Performance Trend</h2>
             {data?.interviewTrend && data.interviewTrend.length > 0 ? (
-              <div className="h-56 w-full">
+              <div className="h-48 sm:h-56 w-full">
                 <ResponsiveContainer width="100%" height="100%">
                   <LineChart data={data.interviewTrend}>
                     <CartesianGrid strokeDasharray="3 3" stroke="var(--border-subtle)" vertical={false} />

@@ -78,19 +78,19 @@ export default function OnboardingPage() {
   };
 
   return (
-    <div className="min-h-screen bg-app text-ink py-10 px-5">
-      <div className="max-w-2xl mx-auto space-y-6">
+    <div className="min-h-screen bg-app text-ink py-8 sm:py-10 px-4 sm:px-5 pb-[calc(2rem+env(safe-area-inset-bottom))]">
+      <div className="max-w-2xl mx-auto space-y-5 sm:space-y-6">
         <div className="text-center space-y-2">
           <div className="w-10 h-10 rounded-xl bg-lavender border border-line-lavender flex items-center justify-center text-accent font-semibold text-xl mx-auto jp-text-plain">
             話
           </div>
-          <h1 className="text-2xl font-semibold">Personalize your speaking partner</h1>
+          <h1 className="text-xl sm:text-2xl font-semibold">Personalize your speaking partner</h1>
           <p className="text-sm text-ink-secondary">
             Choose a starting point. Your estimated level will adapt automatically as you speak.
           </p>
         </div>
 
-        <div className="surface-card p-6 space-y-6">
+        <div className="surface-card p-4 sm:p-6 space-y-5 sm:space-y-6">
           {/* Starting level */}
           <div className="space-y-3">
             <h2 className="text-sm font-semibold">Current Japanese comfort level</h2>
@@ -125,7 +125,7 @@ export default function OnboardingPage() {
           {/* Explanation language */}
           <div className="space-y-2.5">
             <h2 className="text-sm font-semibold">Preferred explanation language</h2>
-            <div className="grid grid-cols-2 gap-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               {[
                 { id: "en" as const, label: "English", sub: "Explanations in English" },
                 { id: "ta" as const, label: "தமிழ் (Tamil)", sub: "Explanations in Tamil" },
@@ -195,15 +195,15 @@ export default function OnboardingPage() {
             </div>
           </div>
 
-          <div className="pt-2 flex items-center justify-between gap-3 border-t border-line">
-            <span className="text-xs text-ink-muted">
+          <div className="pt-3 flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-3 border-t border-line">
+            <span className="text-xs text-ink-muted text-center sm:text-left">
               Furigana is ON by default. AI voice output starts OFF.
             </span>
             <button
               type="button"
               disabled={saving}
               onClick={handleComplete}
-              className="px-6 py-2.5 rounded-xl bg-accent text-accent-contrast text-sm font-medium hover:bg-accent-hover transition-colors flex items-center gap-2 cursor-pointer"
+              className="w-full sm:w-auto justify-center min-h-11 px-6 py-2.5 rounded-xl bg-accent text-accent-contrast text-sm font-medium hover:bg-accent-hover transition-colors flex items-center gap-2 cursor-pointer"
             >
               {saving && <Loader2 className="w-4 h-4 animate-spin" />}
               Go to Dashboard

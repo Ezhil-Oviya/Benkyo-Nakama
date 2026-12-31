@@ -83,7 +83,7 @@ export async function POST(
       transcript: [...updatedTranscript, interviewerTurn],
     });
 
-    return NextResponse.json({ interview: saved, note: next.briefNote || null });
+    return NextResponse.json({ interview: saved });
   } catch (err) {
     if (err instanceof IntegrationNotConfiguredError) {
       return NextResponse.json(

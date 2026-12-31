@@ -46,10 +46,12 @@ export function AppShell({
   children,
   title,
   subtitle,
+  fullHeight = false,
 }: {
   children: React.ReactNode;
   title?: string;
   subtitle?: string;
+  fullHeight?: boolean;
 }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -233,11 +235,11 @@ export function AppShell({
                 );
               })}
             </nav>
-            <div className="p-3 border-t border-line">
+            <div className="p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] border-t border-line">
               <button
                 type="button"
                 onClick={handleLogout}
-                className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm text-bad bg-bad-bg/60 hover:bg-bad-bg"
+                className="w-full flex items-center justify-center gap-2 min-h-11 py-2.5 rounded-xl text-sm text-bad bg-bad-bg/60 hover:bg-bad-bg cursor-pointer"
               >
                 <LogOut className="w-4 h-4" />
                 Sign out
@@ -248,7 +250,7 @@ export function AppShell({
       )}
 
       {/* Main Content Area */}
-      <div className="flex-1 min-w-0 flex flex-col">
+      <div className={`flex-1 min-w-0 flex flex-col ${fullHeight ? "h-[100dvh] overflow-hidden" : ""}`}>
         {/* Top Utility Bar */}
         <header className="sticky top-0 z-30 h-14 bg-app/85 backdrop-blur-md border-b border-line px-3 sm:px-4 lg:px-6 flex items-center justify-between gap-2 sm:gap-3">
           <div className="flex items-center gap-3 min-w-0">
@@ -360,7 +362,13 @@ export function AppShell({
         </header>
 
         {/* Page body */}
-        <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-6 pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:pb-10 animate-fade-in">
+        <main
+          className={
+            fullHeight
+              ? "flex-1 min-h-0 w-full max-w-6xl mx-auto px-3 sm:px-6 lg:px-8 pt-3 sm:pt-4 pb-[calc(4.75rem+env(safe-area-inset-bottom))] lg:pb-4 flex flex-col animate-fade-in"
+              : "flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-6 pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:pb-10 animate-fade-in"
+          }
+        >
           {children}
         </main>
       </div>

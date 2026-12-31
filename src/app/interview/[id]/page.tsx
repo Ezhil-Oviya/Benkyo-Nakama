@@ -32,7 +32,6 @@ export default function MockInterviewSessionPage({
 
   const [interview, setInterview] = useState<MockInterviewRecord | null>(null);
   const [answer, setAnswer] = useState("");
-  const [note, setNote] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [evaluating, setEvaluating] = useState(false);
@@ -60,7 +59,6 @@ export default function MockInterviewSessionPage({
     if (!answer.trim() || submitting) return;
     setSubmitting(true);
     setError(null);
-    setNote(null);
     try {
       const res = await fetch(`/api/interviews/${id}/turn`, {
         method: "POST",
@@ -69,7 +67,6 @@ export default function MockInterviewSessionPage({
       });
       const data = (await res.json()) as {
         interview?: MockInterviewRecord;
-        note?: string | null;
         error?: string;
       };
       if (!res.ok || !data.interview) {
@@ -77,7 +74,6 @@ export default function MockInterviewSessionPage({
         return;
       }
       setInterview(data.interview);
-      setNote(data.note || null);
       setAnswer("");
       recorder.discard();
 
@@ -305,11 +301,6 @@ export default function MockInterviewSessionPage({
               </div>
             );
           })}
-          {note && (
-            <div className="text-xs text-ink-secondary bg-pink/40 border border-line-pink rounded-xl p-3">
-              Tip: {note}
-            </div>
-          )}
           <div ref={endRef} />
         </section>
 

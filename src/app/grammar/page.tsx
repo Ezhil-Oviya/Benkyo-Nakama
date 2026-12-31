@@ -57,16 +57,16 @@ export default function GrammarPage() {
     >
       <div className="space-y-5">
         {/* Category Summary */}
-        <div className="surface-card p-5 space-y-3">
-          <div className="flex items-center justify-between">
+        <div className="surface-card p-4 sm:p-5 space-y-3">
+          <div className="flex items-center justify-between gap-2">
             <h2 className="text-sm font-semibold">Mistake Categories</h2>
-            <span className="text-xs text-ink-muted">{analyses.length} recorded notes</span>
+            <span className="text-xs text-ink-muted shrink-0">{analyses.length} recorded notes</span>
           </div>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-1.5 sm:gap-2">
             <button
               type="button"
               onClick={() => setSelectedCat("all")}
-              className={`px-3 py-1.5 rounded-full text-xs font-medium border cursor-pointer ${
+              className={`min-h-9 px-3 py-1.5 rounded-full text-xs font-medium border cursor-pointer ${
                 selectedCat === "all"
                   ? "bg-lavender border-line-lavender text-ink"
                   : "bg-app border-line text-ink-secondary"

@@ -16,6 +16,7 @@ export default function SpeakPage() {
     <AppShell
       title="Speak with AI"
       subtitle="Learning Mode — voice-first Japanese practice with contextual corrections & vocabulary tracking"
+      fullHeight
     >
       <Suspense fallback={<div className="text-sm text-ink-muted py-10">Loading studio...</div>}>
         <SpeakContent />

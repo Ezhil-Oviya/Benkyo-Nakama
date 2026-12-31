@@ -305,7 +305,7 @@ Rules:
 {
   "questionJapanese": "Polite Japanese interviewer question (no inline furigana parentheses)",
   "questionTranslation": "Natural ${explainLang} translation",
-  "briefNote": "Optional concise tip in ${explainLang} (or null)"
+  "briefNote": null
 }`;
 
   const messages = [

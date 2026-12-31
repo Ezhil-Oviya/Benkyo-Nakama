@@ -351,7 +351,7 @@ function VocabularyInner() {
             {saveError && (
               <div className="p-2.5 rounded-xl bg-bad-bg text-bad text-xs">{saveError}</div>
             )}
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1">
                 <label className="text-xs text-ink-secondary">Japanese word *</label>
                 <input
@@ -382,7 +382,7 @@ function VocabularyInner() {
                 className="w-full px-3 py-2 rounded-xl bg-app border border-line text-sm"
               />
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1">
                 <label className="text-xs text-ink-secondary">Part of speech</label>
                 <select

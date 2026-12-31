@@ -65,13 +65,13 @@ export default function LandingPage() {
   return (
     <div className="min-h-screen bg-app text-ink">
       {/* Header */}
-      <header className="max-w-6xl mx-auto px-5 sm:px-8 h-16 flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl bg-lavender border border-line-lavender flex items-center justify-center text-accent font-semibold text-lg jp-text-plain">
+      <header className="max-w-6xl mx-auto px-4 sm:px-8 h-16 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="w-9 h-9 rounded-xl bg-lavender border border-line-lavender flex items-center justify-center text-accent font-semibold text-lg jp-text-plain shrink-0">
             話
           </div>
-          <div>
-            <span className="font-semibold text-sm sm:text-base tracking-tight">
+          <div className="min-w-0">
+            <span className="font-semibold text-sm sm:text-base tracking-tight truncate block sm:inline">
               Benkyo Nakama
             </span>
             <span className="hidden sm:inline text-xs text-ink-muted ml-2 jp-text-plain">
@@ -79,17 +79,17 @@ export default function LandingPage() {
             </span>
           </div>
         </div>
-        <div className="flex items-center gap-2 sm:gap-3">
+        <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
           <ThemeToggleButton />
           <Link
             href="/login"
-            className="px-3 py-2 rounded-xl text-xs sm:text-sm font-medium text-ink-secondary hover:text-ink transition-colors"
+            className="px-2.5 sm:px-3 py-2 rounded-xl text-xs sm:text-sm font-medium text-ink-secondary hover:text-ink transition-colors whitespace-nowrap"
           >
             Sign in
           </Link>
           <Link
             href="/register"
-            className="px-3.5 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-medium bg-accent text-accent-contrast hover:bg-accent-hover transition-colors whitespace-nowrap"
+            className="px-3 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-medium bg-accent text-accent-contrast hover:bg-accent-hover transition-colors whitespace-nowrap"
           >
             Start speaking
           </Link>

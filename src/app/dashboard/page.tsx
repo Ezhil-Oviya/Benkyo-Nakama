@@ -99,38 +99,38 @@ export default function DashboardPage() {
     >
       <div className="space-y-6">
         {/* Primary Speaking Call to Action */}
-        <section className="grid lg:grid-cols-12 gap-4">
-          <div className="lg:col-span-8 surface-lavender p-6 sm:p-7 flex flex-col justify-between gap-5">
+        <section className="grid lg:grid-cols-12 gap-3.5 sm:gap-4">
+          <div className="lg:col-span-8 surface-lavender p-5 sm:p-7 flex flex-col justify-between gap-4 sm:gap-5">
             <div className="space-y-2">
               <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-surface/80 border border-line-lavender text-[11px] font-medium text-ink-secondary">
                 Est. Proficiency · {data?.estimatedLevel || user?.estimatedLevel || "N5"} (reference only)
               </div>
-              <h2 className="text-xl sm:text-2xl font-semibold tracking-tight">
+              <h2 className="text-lg sm:text-2xl font-semibold tracking-tight">
                 Ready to practice speaking Japanese?
               </h2>
-              <p className="text-sm text-ink-secondary max-w-xl">
+              <p className="text-xs sm:text-sm text-ink-secondary max-w-xl leading-relaxed">
                 Speak freely in Japanese, English, or Tamil. Choose Learning Mode for gentle
                 contextual corrections, or Rapid Conversation for uninterrupted flow.
               </p>
             </div>
-            <div className="flex flex-wrap items-center gap-3">
+            <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5 sm:gap-3">
               <Link
                 href="/speak"
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-accent text-accent-contrast text-sm font-medium hover:bg-accent-hover transition-colors shadow-sm"
+                className="inline-flex items-center justify-center gap-2 min-h-11 px-5 py-2.5 rounded-2xl bg-accent text-accent-contrast text-sm font-medium hover:bg-accent-hover transition-colors shadow-sm"
               >
                 <Mic className="w-4 h-4" />
                 Speak with AI
               </Link>
               <Link
                 href="/rapid"
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-surface border border-line-lavender text-ink text-sm font-medium hover:bg-warm transition-colors"
+                className="inline-flex items-center justify-center gap-2 min-h-11 px-5 py-2.5 rounded-2xl bg-surface border border-line-lavender text-ink text-sm font-medium hover:bg-warm transition-colors"
               >
                 <Zap className="w-4 h-4 text-accent-pink" />
                 Rapid Conversation
               </Link>
               <Link
                 href="/interview"
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-pink/70 border border-line-pink text-ink text-sm font-medium hover:bg-pink transition-colors"
+                className="inline-flex items-center justify-center gap-2 min-h-11 px-4 py-2.5 rounded-2xl bg-pink/70 border border-line-pink text-ink text-sm font-medium hover:bg-pink transition-colors"
               >
                 <Briefcase className="w-4 h-4 text-accent-pink" />
                 Mock Interview
@@ -139,7 +139,7 @@ export default function DashboardPage() {
           </div>
 
           {/* Proficiency Snapshot */}
-          <div className="lg:col-span-4 surface-card p-5 space-y-3 flex flex-col justify-between">
+          <div className="lg:col-span-4 surface-card p-4 sm:p-5 space-y-3 flex flex-col justify-between">
             <div className="space-y-1">
               <div className="text-xs font-medium text-ink-muted">Adaptive Focus</div>
               <div className="text-base font-semibold">
@@ -206,13 +206,13 @@ export default function DashboardPage() {
           ].map((card) => {
             const Icon = card.icon;
             return (
-              <div key={card.label} className={`${card.tint} p-4 sm:p-5 space-y-2`}>
-                <div className="flex items-center justify-between text-ink-muted">
-                  <span className="text-xs font-medium">{card.label}</span>
-                  <Icon className="w-4 h-4 text-accent" />
+              <div key={card.label} className={`${card.tint} p-3.5 sm:p-5 space-y-1.5 sm:space-y-2 min-w-0`}>
+                <div className="flex items-center justify-between gap-1 text-ink-muted">
+                  <span className="text-[11px] sm:text-xs font-medium truncate">{card.label}</span>
+                  <Icon className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-accent shrink-0" />
                 </div>
-                <div className="text-2xl font-semibold tracking-tight">{card.value}</div>
-                <div className="text-[11px] text-ink-secondary">{card.sub}</div>
+                <div className="text-xl sm:text-2xl font-semibold tracking-tight">{card.value}</div>
+                <div className="text-[11px] text-ink-secondary leading-snug">{card.sub}</div>
               </div>
             );
           })}
@@ -220,15 +220,15 @@ export default function DashboardPage() {
 
         {/* Weekly Activity + Recent Vocabulary */}
         <section className="grid lg:grid-cols-12 gap-4">
-          <div className="lg:col-span-7 surface-card p-5 space-y-4">
+          <div className="lg:col-span-7 surface-card p-4 sm:p-5 space-y-3.5 sm:space-y-4 min-w-0">
             <div className="flex items-center justify-between">
               <div>
                 <h2 className="text-sm font-semibold">Weekly Speaking Activity</h2>
                 <p className="text-xs text-ink-muted">Minutes spoken per day (last 7 days)</p>
               </div>
-              <Sparkles className="w-4 h-4 text-accent" />
+              <Sparkles className="w-4 h-4 text-accent shrink-0" />
             </div>
-            <div className="h-52 w-full">
+            <div className="h-44 sm:h-52 w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={data?.weekly || []}>
                   <XAxis dataKey="label" tick={{ fontSize: 11, fill: "var(--text-muted)" }} axisLine={false} tickLine={false} />

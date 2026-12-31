@@ -188,10 +188,10 @@ export default function VocabularyDetailPage({
         </Link>
 
         {/* Main Word Card */}
-        <div className="surface-card p-6 space-y-4">
+        <div className="surface-card p-4 sm:p-6 space-y-4">
           <div className="flex flex-wrap items-start justify-between gap-4">
-            <div className="space-y-1">
-              <div className="text-3xl sm:text-4xl font-semibold">
+            <div className="space-y-1 min-w-0">
+              <div className="text-3xl sm:text-4xl font-semibold break-words">
                 <FuriganaText text={item.word} autoAnalyze />
               </div>
               <div className="text-sm text-ink-secondary">{item.reading}</div>
@@ -207,7 +207,7 @@ export default function VocabularyDetailPage({
               <button
                 type="button"
                 onClick={() => tts.speak(item.word, item.id)}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-lavender border border-line-lavender text-xs font-medium cursor-pointer"
+                className="inline-flex items-center gap-1.5 min-h-10 px-3 py-2 rounded-xl bg-lavender border border-line-lavender text-xs font-medium cursor-pointer"
               >
                 <Volume2 className="w-4 h-4 text-accent" />
                 Listen
@@ -215,7 +215,7 @@ export default function VocabularyDetailPage({
               <button
                 type="button"
                 onClick={() => updateStatus("known")}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-ok-bg text-ok text-xs font-medium cursor-pointer"
+                className="inline-flex items-center gap-1.5 min-h-10 px-3 py-2 rounded-xl bg-ok-bg text-ok text-xs font-medium cursor-pointer"
               >
                 <Check className="w-4 h-4" />
                 Mark known
@@ -223,7 +223,7 @@ export default function VocabularyDetailPage({
               <button
                 type="button"
                 onClick={() => updateStatus("needs_revision")}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-warn-bg text-warn text-xs font-medium cursor-pointer"
+                className="inline-flex items-center gap-1.5 min-h-10 px-3 py-2 rounded-xl bg-warn-bg text-warn text-xs font-medium cursor-pointer"
               >
                 <RotateCcw className="w-4 h-4" />
                 Revise
@@ -231,7 +231,7 @@ export default function VocabularyDetailPage({
               <button
                 type="button"
                 onClick={handleDelete}
-                className="p-2 rounded-xl bg-bad-bg text-bad cursor-pointer"
+                className="min-h-10 min-w-10 flex items-center justify-center p-2 rounded-xl bg-bad-bg text-bad cursor-pointer"
                 title="Delete word"
                 aria-label="Delete word"
               >

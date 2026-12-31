@@ -86,10 +86,10 @@ export default function SettingsPage() {
 
   return (
     <AppShell title="Settings" subtitle="Appearance, language, speaking voice, learning goals, and privacy">
-      <div className="max-w-3xl space-y-5">
+      <div className="max-w-3xl space-y-4 sm:space-y-5">
         {savingMsg && (
-          <div className="fixed bottom-20 lg:bottom-6 right-6 z-40 px-4 py-2 rounded-xl bg-ok-bg text-ok border border-ok/20 text-xs font-medium flex items-center gap-1.5 shadow-sm">
-            <Check className="w-3.5 h-3.5" />
+          <div className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] lg:bottom-6 left-4 right-4 sm:left-auto sm:right-6 z-40 px-4 py-2.5 rounded-xl bg-ok-bg text-ok border border-ok/20 text-xs font-medium flex items-center justify-center sm:justify-start gap-1.5 shadow-sm">
+            <Check className="w-3.5 h-3.5 shrink-0" />
             {savingMsg}
           </div>
         )}
@@ -218,7 +218,7 @@ export default function SettingsPage() {
               <select
                 value={user.preferences.voiceName}
                 onChange={(e) => handlePref({ voiceName: e.target.value })}
-                className="px-3 py-2 rounded-xl bg-app border border-line text-xs max-w-[240px]"
+                className="w-full sm:w-auto sm:max-w-[260px] px-3 py-2 rounded-xl bg-app border border-line text-xs"
               >
                 <option value="">System default (ja-JP)</option>
                 {jpVoices.map((v) => (
@@ -309,7 +309,7 @@ export default function SettingsPage() {
             </span>
             <span>Pending changes: {pendingSyncCount}</span>
           </div>
-          <div className="flex flex-wrap gap-2.5 pt-1">
+          <div className="flex flex-col sm:flex-row flex-wrap gap-2.5">
             <button
               type="button"
               disabled={!isOnline || isSyncing}
@@ -320,7 +320,7 @@ export default function SettingsPage() {
                   `Cached ${result.cachedRoutes} pages, ${result.vocabularyCount} words, ${result.grammarCount} grammar notes, and ${result.conversationCount} conversations.`
                 );
               }}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-lavender border border-line-lavender text-ink text-xs font-medium disabled:opacity-50 cursor-pointer"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 min-h-11 px-4 py-2 rounded-xl bg-lavender border border-line-lavender text-ink text-xs font-medium disabled:opacity-50 cursor-pointer"
             >
               {isSyncing ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin text-accent" />
@@ -337,7 +337,7 @@ export default function SettingsPage() {
                   const res = await syncNow();
                   setOfflineStatusMsg(`Synced ${res.synced} change(s). ${res.remaining} remaining.`);
                 }}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-pink border border-line-pink text-ink text-xs font-medium disabled:opacity-50 cursor-pointer"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 min-h-11 px-4 py-2 rounded-xl bg-pink border border-line-pink text-ink text-xs font-medium disabled:opacity-50 cursor-pointer"
               >
                 <RefreshCw className="w-3.5 h-3.5 text-accent-pink" />
                 Sync pending changes
@@ -389,13 +389,13 @@ export default function SettingsPage() {
         </section>
 
         {/* Privacy & Data Controls */}
-        <section className="surface-card p-5 space-y-3 border-bad/25">
+        <section className="surface-card p-4 sm:p-5 space-y-3 border-bad/25">
           <h2 className="text-sm font-semibold">Privacy &amp; Data Management</h2>
-          <div className="flex flex-wrap gap-3">
+          <div className="flex flex-col sm:flex-row flex-wrap gap-2.5 sm:gap-3">
             <button
               type="button"
               onClick={handleDeleteAllConversations}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-warn-bg text-warn text-xs font-medium cursor-pointer"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 min-h-11 px-4 py-2 rounded-xl bg-warn-bg text-warn text-xs font-medium cursor-pointer"
             >
               <Trash2 className="w-3.5 h-3.5" />
               Delete all conversations
@@ -404,7 +404,7 @@ export default function SettingsPage() {
               type="button"
               disabled={deleting}
               onClick={handleDeleteAccount}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-bad-bg text-bad text-xs font-medium cursor-pointer"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 min-h-11 px-4 py-2 rounded-xl bg-bad-bg text-bad text-xs font-medium cursor-pointer"
             >
               {deleting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
               Delete account &amp; data

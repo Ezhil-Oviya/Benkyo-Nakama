@@ -126,9 +126,9 @@ export default function KanjiDetailPage({
           <div className="py-12 text-center text-sm text-ink-muted">Loading...</div>
         ) : (
           <>
-            <div className="surface-card p-6 grid md:grid-cols-12 gap-6 items-start">
-              <div className="md:col-span-3 flex flex-col items-center justify-center p-6 rounded-2xl bg-lavender/70 border border-line-lavender space-y-2">
-                <div className="text-7xl font-medium jp-text-plain leading-none">{decoded}</div>
+            <div className="surface-card p-4 sm:p-6 grid md:grid-cols-12 gap-4 sm:gap-6 items-start">
+              <div className="md:col-span-3 flex flex-col items-center justify-center p-5 sm:p-6 rounded-2xl bg-lavender/70 border border-line-lavender space-y-2">
+                <div className="text-6xl sm:text-7xl font-medium jp-text-plain leading-none">{decoded}</div>
                 {entry?.jlptLevel && (
                   <span className="px-2.5 py-0.5 rounded-full bg-surface text-xs text-ink-secondary">
                     JLPT {entry.jlptLevel}

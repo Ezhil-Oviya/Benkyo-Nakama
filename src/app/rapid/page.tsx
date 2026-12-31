@@ -9,6 +9,7 @@ export default function RapidConversationPage() {
     <AppShell
       title="Rapid Conversation"
       subtitle="Uninterrupted natural Japanese conversation — no grammar popups or constant corrections"
+      fullHeight
     >
       <SpeakingStudio initialMode="rapid" />
     </AppShell>

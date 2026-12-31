@@ -235,20 +235,26 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setResolvedTheme(applyThemeClass("system"));
     }
 
-    refreshUser().then((u) => {
-      if (u && navigator.onLine) {
-        // Silently warm offline cache in background after login/startup
-        getMeta<string>("last_full_offline_sync").then((ts) => {
-          setLastSyncedAt(ts);
-          const stale = !ts || Date.now() - new Date(ts).getTime() > 1000 * 60 * 30;
-          if (stale) {
-            warmOfflineCache()
-              .then(() => setLastSyncedAt(new Date().toISOString()))
+    refreshUser()
+      .then((u) => {
+        if (u && navigator.onLine) {
+          // Silently warm offline cache in background after login/startup (production only)
+          if (process.env.NODE_ENV === "production") {
+            getMeta<string>("last_full_offline_sync")
+              .then((ts) => {
+                setLastSyncedAt(ts);
+                const stale = !ts || Date.now() - new Date(ts).getTime() > 1000 * 60 * 30;
+                if (stale) {
+                  warmOfflineCache()
+                    .then(() => setLastSyncedAt(new Date().toISOString()))
+                    .catch(() => undefined);
+                }
+              })
               .catch(() => undefined);
           }
-        });
-      }
-    });
+        }
+      })
+      .catch(() => undefined);
 
     refreshPendingCount();
 
@@ -276,12 +282,22 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     window.addEventListener("offline", onOffline);
 
     if ("serviceWorker" in navigator) {
-      navigator.serviceWorker
-        .register("/sw.js")
-        .then((reg) => {
-          reg.update().catch(() => undefined);
-        })
-        .catch(() => undefined);
+      if (process.env.NODE_ENV === "production") {
+        navigator.serviceWorker
+          .register("/sw.js")
+          .then((reg) => {
+            reg.update().catch(() => undefined);
+          })
+          .catch(() => undefined);
+      } else {
+        // Prevent stale service worker from breaking Next.js dev HMR chunks
+        navigator.serviceWorker
+          .getRegistrations()
+          .then((regs) => {
+            for (const reg of regs) reg.unregister().catch(() => undefined);
+          })
+          .catch(() => undefined);
+      }
     }
 
     return () => {
