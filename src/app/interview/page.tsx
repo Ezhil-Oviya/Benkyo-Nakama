@@ -134,15 +134,15 @@ export default function InterviewPortalPage() {
           </div>
         )}
 
-        <div className="grid lg:grid-cols-12 gap-5">
+        <div className="grid lg:grid-cols-12 gap-4 sm:gap-5">
           {/* Step 1: Resume Management */}
-          <section className="lg:col-span-5 surface-card p-5 space-y-4">
-            <div className="flex items-center justify-between">
+          <section className="lg:col-span-5 surface-card p-4 sm:p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2.5">
               <div>
                 <h2 className="text-sm font-semibold">1. Your Resumes</h2>
                 <p className="text-xs text-ink-muted">PDF, DOCX, or TXT (max 5 MB)</p>
               </div>
-              <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-lavender border border-line-lavender text-xs font-medium cursor-pointer hover:opacity-90">
+              <label className="inline-flex items-center justify-center gap-1.5 min-h-10 px-3.5 py-2 rounded-xl bg-lavender border border-line-lavender text-xs font-medium cursor-pointer hover:opacity-90 shrink-0">
                 {uploading ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin text-accent" />
                 ) : (
@@ -193,10 +193,10 @@ export default function InterviewPortalPage() {
                             {r.extractedProfile.projects.length} projects
                           </div>
                         </button>
-                        <div className="flex items-center gap-1 shrink-0">
+                        <div className="flex items-center gap-1.5 shrink-0">
                           <Link
                             href={`/interview/resumes/${r.id}`}
-                            className="px-2 py-1 rounded-lg bg-surface border border-line text-[11px] text-accent hover:underline"
+                            className="inline-flex items-center min-h-9 px-2.5 py-1 rounded-lg bg-surface border border-line text-[11px] font-medium text-accent hover:underline"
                           >
                             Review
                           </Link>
@@ -204,9 +204,9 @@ export default function InterviewPortalPage() {
                             type="button"
                             onClick={() => handleDeleteResume(r.id)}
                             aria-label="Delete resume"
-                            className="p-1 rounded-lg text-ink-muted hover:text-bad hover:bg-bad-bg cursor-pointer"
+                            className="p-2 rounded-lg text-ink-muted hover:text-bad hover:bg-bad-bg cursor-pointer"
                           >
-                            <Trash2 className="w-3.5 h-3.5" />
+                            <Trash2 className="w-4 h-4" />
                           </button>
                         </div>
                       </div>
@@ -244,7 +244,7 @@ export default function InterviewPortalPage() {
           </section>
 
           {/* Step 2: Mock Interview Mode Selection */}
-          <section className="lg:col-span-7 surface-card p-5 space-y-4">
+          <section className="lg:col-span-7 surface-card p-4 sm:p-5 space-y-4">
             <div className="flex items-center justify-between">
               <div>
                 <h2 className="text-sm font-semibold">2. Choose Mock Interview Mode</h2>
@@ -252,7 +252,7 @@ export default function InterviewPortalPage() {
               </div>
             </div>
 
-            <div className="grid sm:grid-cols-2 gap-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               {(Object.entries(INTERVIEW_TYPE_LABELS) as Array<[InterviewType, { label: string; jp: string; description: string }]>).map(
                 ([key, info]) => {
                   const active = selectedType === key;
@@ -261,13 +261,13 @@ export default function InterviewPortalPage() {
                       key={key}
                       type="button"
                       onClick={() => setSelectedType(key)}
-                      className={`p-3.5 rounded-xl text-left border transition-colors cursor-pointer space-y-1 ${
+                      className={`p-3.5 rounded-xl text-left border transition-colors cursor-pointer space-y-1 min-h-[76px] ${
                         active
                           ? "bg-pink/70 border-accent-pink text-ink"
                           : "bg-app border-line hover:bg-warm"
                       }`}
                     >
-                      <div className="flex items-baseline justify-between gap-2">
+                      <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
                         <span className="text-xs font-semibold">{info.label}</span>
                         <span className="text-[10px] text-ink-muted jp-text-plain shrink-0">
                           {info.jp}
@@ -282,8 +282,8 @@ export default function InterviewPortalPage() {
               )}
             </div>
 
-            <div className="pt-2 flex items-center justify-between gap-3 border-t border-line">
-              <span className="text-xs text-ink-muted">
+            <div className="pt-3 flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-3 border-t border-line">
+              <span className="text-xs text-ink-muted text-center sm:text-left">
                 {selectedResumeId
                   ? "Using selected resume for personalized questions."
                   : "Starting without a resume (general context)."}
@@ -292,7 +292,7 @@ export default function InterviewPortalPage() {
                 type="button"
                 disabled={starting}
                 onClick={handleStartInterview}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-accent text-accent-contrast text-sm font-medium hover:bg-accent-hover disabled:opacity-60 cursor-pointer"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 min-h-11 px-5 py-2.5 rounded-xl bg-accent text-accent-contrast text-sm font-medium hover:bg-accent-hover disabled:opacity-60 cursor-pointer"
               >
                 {starting ? (
                   <Loader2 className="w-4 h-4 animate-spin" />

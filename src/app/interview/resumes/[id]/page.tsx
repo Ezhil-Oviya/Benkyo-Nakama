@@ -96,8 +96,8 @@ export default function ResumeReviewPage({
         {!resume || !profile ? (
           <div className="py-12 text-center text-sm text-ink-muted">Loading resume...</div>
         ) : (
-          <div className="grid lg:grid-cols-12 gap-5">
-            <div className="lg:col-span-7 surface-card p-6 space-y-4">
+          <div className="grid lg:grid-cols-12 gap-4 sm:gap-5">
+            <div className="lg:col-span-7 surface-card p-4 sm:p-6 space-y-4">
               <div className="flex items-center justify-between">
                 <h2 className="text-sm font-semibold">Structured Candidate Profile</h2>
                 <span className="px-2.5 py-0.5 rounded-full bg-lavender text-[11px] text-ink-secondary">
@@ -186,17 +186,17 @@ export default function ResumeReviewPage({
                 />
               </div>
 
-              <div className="flex items-center justify-between pt-2 border-t border-line">
+              <div className="flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-2.5 pt-2 border-t border-line">
                 {savedNotice ? (
-                  <span className="text-xs text-ok font-medium">Profile saved and marked reviewed.</span>
+                  <span className="text-xs text-ok font-medium text-center sm:text-left">Profile saved and marked reviewed.</span>
                 ) : (
-                  <span className="text-xs text-ink-muted">Only verified facts should be listed.</span>
+                  <span className="text-xs text-ink-muted text-center sm:text-left">Only verified facts should be listed.</span>
                 )}
                 <button
                   type="button"
                   disabled={saving}
                   onClick={handleSave}
-                  className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-accent text-accent-contrast text-xs font-medium cursor-pointer"
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 min-h-11 px-5 py-2 rounded-xl bg-accent text-accent-contrast text-xs font-medium cursor-pointer"
                 >
                   {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
                   Save profile
@@ -205,9 +205,9 @@ export default function ResumeReviewPage({
             </div>
 
             {/* Extracted Raw Text Preview */}
-            <div className="lg:col-span-5 surface-card p-5 space-y-3">
+            <div className="lg:col-span-5 surface-card p-4 sm:p-5 space-y-3 min-w-0">
               <h2 className="text-sm font-semibold">Extracted Resume Text</h2>
-              <pre className="p-3.5 rounded-xl bg-app border border-line text-xs text-ink-secondary whitespace-pre-wrap max-h-[540px] overflow-y-auto leading-relaxed font-sans">
+              <pre className="p-3.5 rounded-xl bg-app border border-line text-xs text-ink-secondary whitespace-pre-wrap break-words max-h-[420px] sm:max-h-[540px] overflow-y-auto leading-relaxed font-sans">
                 {resume.rawText}
               </pre>
             </div>

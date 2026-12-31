@@ -7,6 +7,8 @@ import {
   BookOpen,
   Check,
   Languages,
+  Layers,
+  LayoutGrid,
   Plus,
   RotateCcw,
   Search,
@@ -14,6 +16,7 @@ import {
   X,
 } from "lucide-react";
 import { AppShell } from "@/components/layout/app-shell";
+import { FlashcardDeck } from "@/components/flashcards/flashcard-deck";
 import { FuriganaText } from "@/components/japanese/furigana-text";
 import { useApp } from "@/components/providers/app-provider";
 import { useTTS } from "@/hooks/use-tts";
@@ -53,6 +56,7 @@ function VocabularyInner() {
   const [usingCache, setUsingCache] = useState(false);
   const [statusFilter, setStatusFilter] = useState("all");
   const [search, setSearch] = useState(params.get("q") || "");
+  const [viewMode, setViewMode] = useState<"grid" | "flashcards">("grid");
   const [showAdd, setShowAdd] = useState(false);
 
   // Add form state
@@ -267,14 +271,46 @@ function VocabularyInner() {
               className="w-full pl-9 pr-3 py-2 rounded-xl bg-app border border-line text-sm text-ink"
             />
           </div>
-          <button
-            type="button"
-            onClick={() => setShowAdd(true)}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-accent text-accent-contrast text-xs font-medium hover:bg-accent-hover cursor-pointer"
-          >
-            <Plus className="w-4 h-4" />
-            Add word
-          </button>
+          <div className="flex items-center gap-2">
+            <div
+              className="inline-flex p-1 rounded-xl bg-app border border-line"
+              role="group"
+              aria-label="Vocabulary view mode"
+            >
+              <button
+                type="button"
+                onClick={() => setViewMode("grid")}
+                className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium cursor-pointer transition-colors ${
+                  viewMode === "grid"
+                    ? "bg-lavender text-ink border border-line-lavender"
+                    : "text-ink-muted hover:text-ink"
+                }`}
+              >
+                <LayoutGrid className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Cards</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode("flashcards")}
+                className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium cursor-pointer transition-colors ${
+                  viewMode === "flashcards"
+                    ? "bg-pink text-ink border border-line-pink"
+                    : "text-ink-muted hover:text-ink"
+                }`}
+              >
+                <Layers className="w-3.5 h-3.5" />
+                <span>Flashcards</span>
+              </button>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowAdd(true)}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-accent text-accent-contrast text-xs font-medium hover:bg-accent-hover cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              Add word
+            </button>
+          </div>
         </div>
 
         <div className="flex flex-wrap gap-1.5">
@@ -430,6 +466,108 @@ function VocabularyInner() {
             here. You can also add a word manually using the button above.
           </p>
         </div>
+      ) : viewMode === "flashcards" ? (
+        <FlashcardDeck
+          items={items}
+          getKey={(v) => v.id}
+          emptyMessage="No vocabulary words match your current filter. Try another status tab or add a word."
+          renderFront={(v) => (
+            <>
+              <div className="flex flex-wrap items-center justify-center gap-1.5 text-[11px]">
+                <span className="px-2.5 py-0.5 rounded-full bg-app border border-line text-ink-secondary">
+                  {v.partOfSpeech}
+                </span>
+                {v.jlptLevel && (
+                  <span className="px-2.5 py-0.5 rounded-full bg-lavender text-ink-secondary">
+                    {v.jlptLevel}
+                  </span>
+                )}
+                <span
+                  className={`px-2.5 py-0.5 rounded-full border ${STATUS_STYLE[v.familiarityStatus]}`}
+                >
+                  {v.familiarityStatus.replace("_", " ")}
+                </span>
+              </div>
+              <div className="text-4xl sm:text-5xl font-semibold text-ink py-2">
+                <FuriganaText text={v.word} autoAnalyze />
+              </div>
+              <button
+                type="button"
+                onClick={() => tts.speak(v.word, `fc-${v.id}`)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-lavender/70 border border-line-lavender text-xs font-medium text-ink hover:bg-lavender cursor-pointer"
+              >
+                <Volume2 className="w-3.5 h-3.5 text-accent" />
+                Listen
+              </button>
+            </>
+          )}
+          renderBack={(v) => (
+            <>
+              <div className="text-xl sm:text-2xl font-semibold text-ink">
+                <FuriganaText text={v.word} autoAnalyze />
+              </div>
+              <div className="text-sm text-ink-secondary">{v.reading}</div>
+              <div className="text-lg sm:text-xl font-medium text-accent pt-1">
+                {v.meaning}
+              </div>
+              {v.details?.examples?.[0] && (
+                <div className="mt-2 p-3 rounded-xl bg-surface/80 border border-line text-xs max-w-sm space-y-1">
+                  <div className="text-ink">
+                    <FuriganaText text={v.details.examples[0].jp} autoAnalyze />
+                  </div>
+                  <div className="text-ink-secondary">{v.details.examples[0].en}</div>
+                </div>
+              )}
+              <div className="text-[11px] text-ink-muted pt-1">
+                Seen {v.encounterCount}×
+              </div>
+            </>
+          )}
+          renderActions={(v, { next }) => {
+            const kanjiChars = extractUniqueKanji(v.word);
+            return (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    updateStatus(v.id, "known");
+                    next();
+                  }}
+                  className="inline-flex items-center gap-1.5 min-h-10 px-4 py-2 rounded-xl bg-ok-bg text-ok text-xs font-medium cursor-pointer"
+                >
+                  <Check className="w-3.5 h-3.5" />
+                  Mark Known
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    updateStatus(v.id, "needs_revision");
+                    next();
+                  }}
+                  className="inline-flex items-center gap-1.5 min-h-10 px-4 py-2 rounded-xl bg-warn-bg text-warn text-xs font-medium cursor-pointer"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  Needs Revision
+                </button>
+                {kanjiChars.length > 0 && (
+                  <Link
+                    href={`/kanji/${encodeURIComponent(kanjiChars[0])}`}
+                    className="inline-flex items-center gap-1 min-h-10 px-3 py-2 rounded-xl bg-surface border border-line text-xs text-ink-secondary hover:text-accent"
+                  >
+                    <Languages className="w-3.5 h-3.5" />
+                    Kanji
+                  </Link>
+                )}
+                <Link
+                  href={`/vocabulary/${v.id}`}
+                  className="inline-flex items-center min-h-10 px-3 py-2 rounded-xl bg-surface border border-line text-xs font-medium text-accent hover:underline"
+                >
+                  Details
+                </Link>
+              </>
+            );
+          }}
+        />
       ) : (
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {items.map((v) => {

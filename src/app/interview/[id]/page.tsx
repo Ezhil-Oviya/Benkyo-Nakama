@@ -8,6 +8,7 @@ import {
   Loader2,
   Mic,
   MicOff,
+  RotateCcw,
   Send,
   Volume2,
 } from "lucide-react";
@@ -25,7 +26,7 @@ export default function MockInterviewSessionPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = use(params);
-  const { voiceOutputEnabled } = useApp();
+  const { furiganaEnabled, voiceOutputEnabled, updatePreferences } = useApp();
   const tts = useTTS();
   const recorder = useVoiceRecorder();
 
@@ -138,7 +139,7 @@ export default function MockInterviewSessionPage({
       <div className="space-y-5">
         <IntegrationNotice requireAI requireOnline />
 
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
           <Link href="/interview" className="inline-flex items-center gap-1.5 text-sm text-accent hover:underline">
             <ArrowLeft className="w-4 h-4" />
             Back to Interview Portal
@@ -148,7 +149,7 @@ export default function MockInterviewSessionPage({
               type="button"
               disabled={evaluating || candidateTurns === 0}
               onClick={handleEvaluate}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-pink border border-line-pink text-xs font-medium text-ink disabled:opacity-50 cursor-pointer"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 min-h-10 px-4 py-2 rounded-xl bg-pink border border-line-pink text-xs font-medium text-ink disabled:opacity-50 cursor-pointer"
             >
               {evaluating ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -168,7 +169,7 @@ export default function MockInterviewSessionPage({
 
         {/* Evaluation Report (when completed) */}
         {interview.feedback && (
-          <section className="surface-card p-6 space-y-5 border-accent/40">
+          <section className="surface-card p-4 sm:p-6 space-y-5 border-accent/40">
             <div className="flex flex-wrap items-center justify-between gap-4 border-b border-line pb-4">
               <div>
                 <div className="text-xs font-medium text-accent uppercase tracking-wider">
@@ -186,7 +187,7 @@ export default function MockInterviewSessionPage({
               </div>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-3">
               {[
                 { label: "Grammar", val: interview.feedback.scores.grammar },
                 { label: "Vocabulary", val: interview.feedback.scores.vocabulary },
@@ -262,7 +263,7 @@ export default function MockInterviewSessionPage({
         )}
 
         {/* Interview Transcript */}
-        <section className="surface-card p-5 space-y-4 max-h-[55vh] overflow-y-auto">
+        <section className="surface-card p-3.5 sm:p-5 space-y-3.5 sm:space-y-4 max-h-[50dvh] sm:max-h-[55vh] overflow-y-auto">
           {interview.transcript.map((turn) => {
             const isInterviewer = turn.speaker === "interviewer";
             return (
@@ -271,7 +272,7 @@ export default function MockInterviewSessionPage({
                 className={`flex flex-col ${isInterviewer ? "items-start" : "items-end"}`}
               >
                 <div
-                  className={`max-w-[90%] sm:max-w-[78%] p-4 rounded-2xl border space-y-1.5 ${
+                  className={`max-w-[94%] sm:max-w-[78%] p-3.5 sm:p-4 rounded-2xl border space-y-1.5 ${
                     isInterviewer
                       ? "bg-lavender/60 border-line-lavender"
                       : "bg-warm border-line"
@@ -315,33 +316,87 @@ export default function MockInterviewSessionPage({
         {/* Answer Input Deck (only when active) */}
         {interview.status !== "completed" && (
           <section className="surface-card p-3.5 sm:p-4 space-y-3">
-            <div className="flex flex-col sm:flex-row sm:items-center gap-3">
-              <textarea
-                rows={2}
-                value={answer}
-                onChange={(e) => setAnswer(e.target.value)}
-                placeholder="Speak your answer in polite Japanese (or type/edit your response here)..."
-                className="w-full sm:flex-1 px-4 py-2.5 rounded-2xl bg-app border border-line text-sm resize-none jp-text-plain"
-              />
-              <div className="flex items-center justify-between sm:justify-end gap-2.5 shrink-0">
+            {/* In-chat-box Furigana option */}
+            <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-app/80 border border-line text-xs">
+              <span className="text-ink-secondary font-medium">
+                Need furigana (<span className="jp-text-plain">ふりがな</span>)?
+              </span>
+              <div className="inline-flex p-0.5 rounded-lg bg-surface border border-line" role="group" aria-label="Show furigana in interview">
                 <button
                   type="button"
-                  onClick={recorder.isRecording ? recorder.stopRecording : recorder.startRecording}
-                  aria-label={recorder.isRecording ? "Stop recording" : "Record interview answer"}
-                  className={`h-11 px-3.5 sm:w-12 sm:h-12 sm:px-0 rounded-2xl inline-flex items-center justify-center gap-1.5 text-xs font-medium shrink-0 cursor-pointer ${
-                    recorder.isRecording
-                      ? "bg-accent-pink text-white recording-pulse"
-                      : "bg-lavender border border-line-lavender text-ink sm:bg-accent sm:text-accent-contrast sm:border-transparent"
+                  onClick={() => updatePreferences({ furiganaEnabled: true })}
+                  className={`px-3 py-1 rounded-md text-[11px] font-medium cursor-pointer ${
+                    furiganaEnabled ? "bg-lavender text-ink border border-line-lavender" : "text-ink-muted"
                   }`}
                 >
-                  {recorder.isRecording ? <MicOff className="w-4 h-4 sm:w-5 sm:h-5" /> : <Mic className="w-4 h-4 sm:w-5 sm:h-5" />}
-                  <span className="sm:hidden">{recorder.isRecording ? "Stop" : "Speak"}</span>
+                  Yes
                 </button>
                 <button
                   type="button"
-                  disabled={!answer.trim() || submitting || recorder.isRecording}
+                  onClick={() => updatePreferences({ furiganaEnabled: false })}
+                  className={`px-3 py-1 rounded-md text-[11px] font-medium cursor-pointer ${
+                    !furiganaEnabled ? "bg-pink text-ink border border-line-pink" : "text-ink-muted"
+                  }`}
+                >
+                  No
+                </button>
+              </div>
+            </div>
+
+            {recorder.isTranscribing && (
+              <div className="flex items-center gap-2 text-xs text-accent px-1">
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                Transcribing your spoken answer...
+              </div>
+            )}
+
+            <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+              <textarea
+                rows={3}
+                value={answer}
+                onChange={(e) => setAnswer(e.target.value)}
+                placeholder="Speak your answer in polite Japanese (or type/edit your response here)..."
+                className="w-full sm:flex-1 px-3.5 py-2.5 rounded-2xl bg-app border border-line text-sm resize-none jp-text-plain"
+              />
+              <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0">
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={recorder.isTranscribing || submitting}
+                    onClick={recorder.isRecording ? recorder.stopRecording : recorder.startRecording}
+                    aria-label={recorder.isRecording ? "Stop recording" : "Record interview answer"}
+                    className={`min-h-11 px-4 sm:w-12 sm:h-12 sm:px-0 rounded-2xl inline-flex items-center justify-center gap-1.5 text-xs font-medium shrink-0 cursor-pointer disabled:opacity-50 ${
+                      recorder.isRecording
+                        ? "bg-accent-pink text-white recording-pulse"
+                        : "bg-lavender border border-line-lavender text-ink sm:bg-accent sm:text-accent-contrast sm:border-transparent"
+                    }`}
+                  >
+                    {recorder.isRecording ? <MicOff className="w-4 h-4 sm:w-5 sm:h-5" /> : <Mic className="w-4 h-4 sm:w-5 sm:h-5" />}
+                    <span className="sm:hidden">
+                      {recorder.isRecording ? `Stop (${recorder.durationSeconds}s)` : "Speak"}
+                    </span>
+                  </button>
+                  {answer && !recorder.isRecording && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAnswer("");
+                        recorder.discard();
+                      }}
+                      title="Clear / repeat answer"
+                      aria-label="Clear answer"
+                      className="min-h-11 px-3 rounded-xl bg-app border border-line text-ink-secondary hover:bg-warm inline-flex items-center gap-1 text-xs cursor-pointer"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      <span className="sm:hidden">Clear</span>
+                    </button>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  disabled={!answer.trim() || submitting || recorder.isRecording || recorder.isTranscribing}
                   onClick={handleSubmitAnswer}
-                  className="inline-flex items-center justify-center gap-1.5 px-5 py-2.5 sm:py-3 rounded-xl bg-accent text-accent-contrast text-xs font-medium disabled:opacity-50 cursor-pointer shrink-0"
+                  className="inline-flex items-center justify-center gap-1.5 min-h-11 px-5 py-2.5 sm:py-3 rounded-xl bg-accent text-accent-contrast text-xs font-medium disabled:opacity-50 cursor-pointer shrink-0"
                 >
                   {submitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
                   Submit
