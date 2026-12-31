@@ -215,7 +215,7 @@ Return STRICT JSON:
   ],
   "usedTargetWords": ["exact target words used"]
 }
-Include up to 10 key words in glossary (focus on tricky kanji or non-obvious words; keep meanings very concise). Do NOT escape quotes improperly or add trailing commas.`;
+Include up to 16 key words in glossary (focus on content words, tricky kanji, and non-obvious words; keep meanings very concise). Do NOT escape quotes improperly or add trailing commas.`;
 
     let aiData: z.infer<typeof aiPassageSchema> | null = null;
     let lastParseErr: unknown = null;

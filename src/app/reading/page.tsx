@@ -10,6 +10,8 @@ import {
   BookOpenText,
   Languages,
   Loader2,
+  Mic,
+  Pause,
   Play,
   Plus,
   Sparkles,
@@ -86,6 +88,115 @@ const LENGTH_OPTIONS = [
 
 const NON_CLICKABLE_POS = new Set(["記号", "補助記号", "空白"]);
 
+function isClickableToken(tok: WordToken): boolean {
+  const trimmed = tok.surface.trim();
+  if (!trimmed) return false;
+  if (NON_CLICKABLE_POS.has(tok.pos)) return false;
+  if (/^[、。！？「」『』（）…・,.!?()—\s]+$/.test(trimmed)) return false;
+  return true;
+}
+
+/**
+ * Given a clicked word token index within a sentence, returns the token index
+ * to start reading aloud from: one clickable word before if mid-sentence,
+ * or the clicked word itself if it is the first word in the sentence.
+ */
+function getStartTokenIndex(tokens: WordToken[], clickedIdx: number): number {
+  for (let k = clickedIdx - 1; k >= 0; k--) {
+    if (isClickableToken(tokens[k])) {
+      return k;
+    }
+  }
+  return clickedIdx;
+}
+
+function formatPosLabel(pos: string): string {
+  const lower = (pos || "").toLowerCase();
+  if (lower.includes("i-adjective")) return "い-Adjective";
+  if (lower.includes("na-adjective")) return "な-Adjective";
+  if (lower.includes("adjective")) return "Adjective";
+  if (lower.includes("adverb")) return "Adverb";
+  if (lower.includes("auxiliary")) return "Auxiliary verb";
+  if (lower.includes("verb")) return "Verb";
+  if (lower.includes("noun")) return "Noun";
+  if (lower.includes("particle")) return "Particle";
+  if (lower.includes("conjunction")) return "Conjunction";
+  if (lower.includes("interjection")) return "Interjection";
+  if (lower.includes("prefix")) return "Prefix";
+  if (lower.includes("expression")) return "Expression";
+  return pos || "Word";
+}
+
+// Instant offline meanings for common Japanese function/grammar words
+const FUNCTION_POS = new Set(["particle", "auxiliary verb", "conjunction"]);
+const COMMON_WORD_MEANINGS: Record<string, string> = {
+  は: "topic marker (as for...)",
+  が: "subject marker",
+  を: "direct object marker",
+  に: "to / at / in (time or destination)",
+  で: "at / in / by means of",
+  へ: "toward (direction)",
+  と: "and / with / quoting particle",
+  も: "also / too",
+  の: "of / possessive ('s)",
+  から: "from / because",
+  まで: "until / up to",
+  より: "than / from",
+  や: "and (among others)",
+  か: "question marker / or",
+  ね: "isn't it? (seeking agreement)",
+  よ: "you know (emphasis)",
+  な: "isn't it? / don't (casual)",
+  けど: "but / although",
+  けれど: "but / although",
+  けれども: "but / although",
+  でも: "but / however / even",
+  しかし: "however / but",
+  そして: "and then",
+  だから: "therefore / so",
+  ので: "because / since",
+  のに: "even though / although",
+  ながら: "while doing",
+  ば: "if (conditional)",
+  たら: "if / when",
+  なら: "if (contextual)",
+  です: "to be (polite)",
+  ます: "polite verb ending",
+  ました: "polite past verb ending",
+  ません: "polite negative verb ending",
+  でした: "was / were (polite)",
+  た: "past tense marker",
+  だ: "to be (plain)",
+  ない: "not (negative)",
+  たい: "want to",
+  てる: "is doing (casual progressive)",
+  ている: "is doing / resulting state",
+  れる: "passive / potential ending",
+  られる: "passive / potential ending",
+  させる: "causative (make/let do)",
+  私: "I / me",
+  僕: "I / me (casual, usually male)",
+  彼: "he / him",
+  彼女: "she / her",
+  これ: "this",
+  それ: "that",
+  あれ: "that (over there)",
+  ここ: "here",
+  そこ: "there",
+  どこ: "where",
+};
+
+function getCommonWordMeaning(tok: WordToken): string | null {
+  if (FUNCTION_POS.has(tok.pos)) {
+    return COMMON_WORD_MEANINGS[tok.surface] || COMMON_WORD_MEANINGS[tok.baseForm] || null;
+  }
+  // Only match multi-character/kanji common pronouns & demonstratives directly
+  if (tok.surface.length >= 2 || /[\u4E00-\u9FFF]/.test(tok.surface)) {
+    return COMMON_WORD_MEANINGS[tok.surface] || COMMON_WORD_MEANINGS[tok.baseForm] || null;
+  }
+  return null;
+}
+
 export default function ReadingPracticePage() {
   const router = useRouter();
   const { user, furiganaEnabled, isOnline } = useApp();
@@ -104,16 +215,28 @@ export default function ReadingPracticePage() {
 
   // Reader state
   const [showFurigana, setShowFurigana] = useState<boolean>(furiganaEnabled);
-  const [showTranslation, setShowTranslation] = useState(false);
+  const [showTranslation, setShowTranslation] = useState(true);
   const [selectedWord, setSelectedWord] = useState<WordToken | null>(null);
+  const [selectedSentenceIdx, setSelectedSentenceIdx] = useState<number>(0);
+  const [selectedTokenIdx, setSelectedTokenIdx] = useState<number | null>(null);
+  const [lookingUpWord, setLookingUpWord] = useState(false);
+  const [wordLookupNote, setWordLookupNote] = useState<string | null>(null);
   const [savingToVocab, setSavingToVocab] = useState(false);
 
-  // Read-aloud sequential player state (supports starting from ANY sentence)
+  // Read-aloud queued player state (starts from one word before clicked word, or from top)
   const [playingIdx, setPlayingIdx] = useState<number | null>(null);
+  const [isPaused, setIsPaused] = useState(false);
   const [readSpeed, setReadSpeed] = useState<number>(user?.preferences.speakingSpeed ?? 0.95);
-  const [pickStartMode, setPickStartMode] = useState(false);
-  const cancelPlaybackRef = useRef(false);
-  const sentenceRefs = useRef<Record<number, HTMLDivElement | null>>({});
+  const playbackRunIdRef = useRef(0);
+  const activeUtterancesRef = useRef<SpeechSynthesisUtterance[]>([]);
+  const wordMeaningCacheRef = useRef<Map<string, string>>(new Map());
+  const lookupReqIdRef = useRef(0);
+  const storiesRef = useRef<ReadingStory[]>([]);
+  const sentenceRefs = useRef<Record<number, HTMLSpanElement | null>>({});
+
+  useEffect(() => {
+    storiesRef.current = stories;
+  }, [stories]);
 
   useEffect(() => {
     setShowFurigana(furiganaEnabled);
@@ -151,7 +274,9 @@ export default function ReadingPracticePage() {
   }, [loadLibrary]);
 
   const stopReadAloud = useCallback(() => {
-    cancelPlaybackRef.current = true;
+    playbackRunIdRef.current += 1;
+    activeUtterancesRef.current = [];
+    setIsPaused(false);
     setPlayingIdx(null);
     if (typeof window !== "undefined" && "speechSynthesis" in window) {
       window.speechSynthesis.cancel();
@@ -159,9 +284,25 @@ export default function ReadingPracticePage() {
     tts.stop();
   }, [tts]);
 
+  const pauseReadAloud = useCallback(() => {
+    if (playingIdx === null) return;
+    setIsPaused(true);
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      window.speechSynthesis.pause();
+    }
+  }, [playingIdx]);
+
+  const resumeReadAloud = useCallback(() => {
+    setIsPaused(false);
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      window.speechSynthesis.resume();
+    }
+  }, []);
+
   useEffect(() => {
     return () => {
-      cancelPlaybackRef.current = true;
+      playbackRunIdRef.current += 1;
+      activeUtterancesRef.current = [];
       if (typeof window !== "undefined" && "speechSynthesis" in window) {
         window.speechSynthesis.cancel();
       }
@@ -169,15 +310,28 @@ export default function ReadingPracticePage() {
   }, []);
 
   const readAloudFrom = useCallback(
-    async (startIdx: number) => {
+    async (startIdx: number, clickedTokenIdx: number | null = null) => {
       if (!activeStory || activeStory.sentences.length === 0) return;
-      stopReadAloud();
-      cancelPlaybackRef.current = false;
-      setPickStartMode(false);
 
       if (typeof window === "undefined" || !("speechSynthesis" in window)) {
         setError("Speech playback is not supported in this browser.");
         return;
+      }
+
+      const wasActive =
+        window.speechSynthesis.speaking ||
+        window.speechSynthesis.pending ||
+        window.speechSynthesis.paused;
+
+      stopReadAloud();
+      const runId = playbackRunIdRef.current;
+      setIsPaused(false);
+
+      // Give the browser a brief moment to finish canceling any prior utterance
+      // so stale cancel/end events never overlap with the new run.
+      if (wasActive) {
+        await new Promise<void>((resolve) => setTimeout(resolve, 40));
+        if (playbackRunIdRef.current !== runId) return;
       }
 
       const voices = window.speechSynthesis.getVoices();
@@ -187,26 +341,190 @@ export default function ReadingPracticePage() {
         voices.find((v) => v.lang.startsWith("ja")) ||
         null;
 
+      // Pre-queue all remaining sentences back-to-back into the native speech queue
+      // to eliminate the React/IPC round-trip gap between sentences.
+      const items: Array<{ sentenceIdx: number; text: string }> = [];
       for (let i = startIdx; i < activeStory.sentences.length; i++) {
-        if (cancelPlaybackRef.current) break;
         const s = activeStory.sentences[i];
-        setPlayingIdx(i);
-        sentenceRefs.current[i]?.scrollIntoView({ behavior: "smooth", block: "center" });
+        const useTokenSlice =
+          i === startIdx && clickedTokenIdx !== null && s.tokens.length > 0;
+        const startTokIdx = useTokenSlice
+          ? getStartTokenIndex(s.tokens, clickedTokenIdx)
+          : null;
+        const spokenText = (
+          startTokIdx !== null
+            ? s.tokens
+                .slice(startTokIdx)
+                .map((t) => t.surface)
+                .join("")
+            : s.jp
+        ).trim();
 
-        await new Promise<void>((resolve) => {
-          const utt = new SpeechSynthesisUtterance(s.jp);
-          utt.lang = "ja-JP";
-          utt.rate = Math.min(1.4, Math.max(0.6, readSpeed));
-          if (chosenVoice) utt.voice = chosenVoice;
-          utt.onend = () => resolve();
-          utt.onerror = () => resolve();
-          window.speechSynthesis.speak(utt);
-        });
+        if (spokenText) {
+          items.push({ sentenceIdx: i, text: spokenText });
+        }
       }
 
-      if (!cancelPlaybackRef.current) setPlayingIdx(null);
+      if (items.length === 0) return;
+
+      const rate = Math.min(1.4, Math.max(0.6, readSpeed));
+      const queue: SpeechSynthesisUtterance[] = [];
+      let completedCount = 0;
+
+      for (let idx = 0; idx < items.length; idx++) {
+        const item = items[idx];
+        const utt = new SpeechSynthesisUtterance(item.text);
+        utt.lang = "ja-JP";
+        utt.rate = rate;
+        if (chosenVoice) utt.voice = chosenVoice;
+
+        let settled = false;
+        utt.onstart = () => {
+          if (playbackRunIdRef.current !== runId) return;
+          setPlayingIdx(item.sentenceIdx);
+          sentenceRefs.current[item.sentenceIdx]?.scrollIntoView({
+            behavior: "smooth",
+            block: "nearest",
+          });
+        };
+
+        const finishOne = () => {
+          if (settled) return;
+          settled = true;
+          if (playbackRunIdRef.current !== runId) return;
+          completedCount += 1;
+          if (completedCount >= items.length) {
+            activeUtterancesRef.current = [];
+            setIsPaused(false);
+            setPlayingIdx(null);
+          }
+        };
+
+        utt.onend = finishOne;
+        utt.onerror = finishOne;
+        queue.push(utt);
+      }
+
+      // Hold strong refs to prevent Chromium from garbage-collecting queued utterances
+      activeUtterancesRef.current = queue;
+      setPlayingIdx(items[0].sentenceIdx);
+      for (const utt of queue) {
+        if (playbackRunIdRef.current !== runId) return;
+        window.speechSynthesis.speak(utt);
+      }
     },
     [activeStory, readSpeed, stopReadAloud, user?.preferences.voiceName]
+  );
+
+  const applyCachedMeaningToStory = useCallback(
+    (target: WordToken, meaning: string) => {
+      const patchStory = (story: ReadingStory): ReadingStory => ({
+        ...story,
+        sentences: story.sentences.map((s) => ({
+          ...s,
+          tokens: s.tokens.map((t) =>
+            !t.meaning &&
+            t.surface === target.surface &&
+            t.baseForm === target.baseForm &&
+            t.pos === target.pos
+              ? { ...t, meaning }
+              : t
+          ),
+        })),
+      });
+
+      setActiveStory((prev) => (prev ? patchStory(prev) : prev));
+      const updatedStories = storiesRef.current.map((st) =>
+        activeStory && st.id === activeStory.id ? patchStory(st) : st
+      );
+      storiesRef.current = updatedStories;
+      setStories(updatedStories);
+      void setMeta("reading_passages", updatedStories);
+    },
+    [activeStory]
+  );
+
+  const handleSelectWord = useCallback(
+    async (tok: WordToken, sentenceIdx: number, tokenIdx: number) => {
+      const reqId = ++lookupReqIdRef.current;
+      setSelectedSentenceIdx(sentenceIdx);
+      setSelectedTokenIdx(tokenIdx);
+      setWordLookupNote(null);
+
+      // 1. Existing meaning from user's vocab DB, story glossary, or cached lookup
+      if (tok.meaning) {
+        setLookingUpWord(false);
+        setSelectedWord(tok);
+        return;
+      }
+
+      const cacheKey = `${tok.baseForm || tok.surface}::${tok.pos}`;
+      const cached = wordMeaningCacheRef.current.get(cacheKey);
+      if (cached) {
+        setLookingUpWord(false);
+        setSelectedWord({ ...tok, meaning: cached });
+        applyCachedMeaningToStory(tok, cached);
+        return;
+      }
+
+      // 2. Instant offline grammar/function-word dictionary
+      const common = getCommonWordMeaning(tok);
+      if (common) {
+        wordMeaningCacheRef.current.set(cacheKey, common);
+        setLookingUpWord(false);
+        setSelectedWord({ ...tok, meaning: common });
+        applyCachedMeaningToStory(tok, common);
+        return;
+      }
+
+      // 3. Look up contextually via AI for words not in vocabulary/glossary
+      setSelectedWord(tok);
+      if (!isOnline) {
+        setLookingUpWord(false);
+        setWordLookupNote(
+          "Connect to the internet to look up this word's meaning (once looked up, it is cached offline)."
+        );
+        return;
+      }
+
+      setLookingUpWord(true);
+      try {
+        const sentenceText = activeStory?.sentences[sentenceIdx]?.jp || "";
+        const res = await fetch("/api/reading/define", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            surface: tok.surface,
+            baseForm: tok.baseForm,
+            reading: tok.reading,
+            pos: tok.pos,
+            sentence: sentenceText,
+          }),
+        });
+        const data = (await res.json()) as { meaning?: string; error?: string };
+        if (lookupReqIdRef.current !== reqId) return;
+
+        if (res.ok && data.meaning) {
+          wordMeaningCacheRef.current.set(cacheKey, data.meaning);
+          setSelectedWord((prev) => (prev ? { ...prev, meaning: data.meaning! } : prev));
+          applyCachedMeaningToStory(tok, data.meaning);
+        } else {
+          setWordLookupNote(
+            data.error || "Could not look up this word right now. Tap 'Learn in Vocabulary' to save it."
+          );
+        }
+      } catch {
+        if (lookupReqIdRef.current !== reqId) return;
+        setWordLookupNote(
+          "Network error while looking up this word. Tap 'Learn in Vocabulary' to try again."
+        );
+      } finally {
+        if (lookupReqIdRef.current === reqId) {
+          setLookingUpWord(false);
+        }
+      }
+    },
+    [activeStory, applyCachedMeaningToStory, isOnline]
   );
 
   const handleGenerate = async () => {
@@ -289,14 +607,6 @@ export default function ReadingPracticePage() {
       setSavingToVocab(false);
     }
     router.push(`/vocabulary?q=${encodeURIComponent(tok.baseForm || tok.surface)}`);
-  };
-
-  const isClickable = (tok: WordToken) => {
-    const trimmed = tok.surface.trim();
-    if (!trimmed) return false;
-    if (NON_CLICKABLE_POS.has(tok.pos)) return false;
-    if (/^[、。！？「」『』（）…・,.!?()—\s]+$/.test(trimmed)) return false;
-    return true;
   };
 
   return (
@@ -522,6 +832,7 @@ export default function ReadingPracticePage() {
                 onClick={() => {
                   stopReadAloud();
                   setSelectedWord(null);
+                  setSelectedTokenIdx(null);
                   setActiveStory(null);
                 }}
                 className="inline-flex items-center gap-1.5 text-sm text-accent hover:underline cursor-pointer"
@@ -571,30 +882,36 @@ export default function ReadingPracticePage() {
                   <option value={1.15}>1.15×</option>
                 </select>
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (playingIdx !== null) stopReadAloud();
-                    else setPickStartMode((m) => !m);
-                  }}
-                  className={`min-h-9 px-3 py-1.5 rounded-xl text-xs font-medium border cursor-pointer ${
-                    pickStartMode
-                      ? "bg-pink border-accent-pink text-ink"
-                      : "bg-app border-line text-ink-secondary hover:bg-warm"
-                  }`}
-                >
-                  {pickStartMode ? "Tap a sentence..." : "Choose start"}
-                </button>
-
                 {playingIdx !== null ? (
-                  <button
-                    type="button"
-                    onClick={stopReadAloud}
-                    className="inline-flex items-center gap-1.5 min-h-9 px-3.5 py-1.5 rounded-xl bg-bad-bg text-bad text-xs font-medium cursor-pointer"
-                  >
-                    <Square className="w-3 h-3 fill-current" />
-                    Stop
-                  </button>
+                  <div className="inline-flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={isPaused ? resumeReadAloud : pauseReadAloud}
+                      aria-label={isPaused ? "Resume reading" : "Pause reading"}
+                      className="inline-flex items-center gap-1.5 min-h-9 px-3.5 py-1.5 rounded-xl bg-lavender border border-line-lavender text-ink text-xs font-medium hover:opacity-90 cursor-pointer"
+                    >
+                      {isPaused ? (
+                        <>
+                          <Play className="w-3 h-3 fill-current" />
+                          Resume
+                        </>
+                      ) : (
+                        <>
+                          <Pause className="w-3 h-3 fill-current" />
+                          Pause
+                        </>
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={stopReadAloud}
+                      aria-label="Stop reading"
+                      className="inline-flex items-center gap-1.5 min-h-9 px-3.5 py-1.5 rounded-xl bg-bad-bg text-bad text-xs font-medium cursor-pointer"
+                    >
+                      <Square className="w-3 h-3 fill-current" />
+                      Stop
+                    </button>
+                  </div>
                 ) : (
                   <button
                     type="button"
@@ -608,14 +925,8 @@ export default function ReadingPracticePage() {
               </div>
             </div>
 
-            {pickStartMode && (
-              <div className="px-4 py-2.5 rounded-xl bg-pink/60 border border-line-pink text-xs text-ink">
-                Tap any sentence below to start reading aloud from that exact line.
-              </div>
-            )}
-
-            {/* Story Sheet */}
-            <article className="surface-card p-4 sm:p-8 space-y-6">
+            {/* Single Continuous Story Box (NO separate sentence boxes!) */}
+            <article className="surface-card p-5 sm:p-8 space-y-6">
               <header className="space-y-1.5 border-b border-line pb-4">
                 <div className="flex flex-wrap items-center gap-2 text-[11px] text-ink-muted">
                   <span className="px-2 py-0.5 rounded-full bg-pink/60 text-ink">
@@ -641,121 +952,88 @@ export default function ReadingPracticePage() {
                 )}
               </header>
 
-              <div className="space-y-3.5">
+              {/* Continuous Japanese Story Text */}
+              <p
+                className={`text-base sm:text-lg text-ink ${
+                  showFurigana ? "leading-[2.55]" : "leading-[2.0]"
+                }`}
+              >
                 {activeStory.sentences.map((sentence, idx) => {
                   const isPlayingThis = playingIdx === idx;
                   return (
-                    <div
+                    <span
                       key={sentence.id}
                       ref={(el) => {
                         sentenceRefs.current[idx] = el;
                       }}
-                      onClick={() => {
-                        if (pickStartMode) readAloudFrom(idx);
-                      }}
-                      className={`rounded-2xl p-3 sm:p-4 border transition-colors space-y-2 ${
-                        isPlayingThis
-                          ? "bg-lavender/70 border-accent"
-                          : pickStartMode
-                            ? "bg-pink/25 border-accent-pink/50 cursor-pointer hover:bg-pink/45"
-                            : "bg-app/45 border-transparent hover:border-line"
+                      className={`rounded-md transition-colors ${
+                        isPlayingThis ? "bg-lavender/75 px-0.5" : ""
                       }`}
                     >
-                      <div className="flex items-start gap-2.5 sm:gap-3">
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            if (isPlayingThis) stopReadAloud();
-                            else readAloudFrom(idx);
-                          }}
-                          title={isPlayingThis ? "Stop reading" : "Read aloud from this sentence"}
-                          aria-label={
-                            isPlayingThis
-                              ? "Stop reading"
-                              : `Read aloud from sentence ${idx + 1}`
-                          }
-                          className={`mt-1 w-8 h-8 rounded-full flex items-center justify-center shrink-0 border transition-colors cursor-pointer ${
-                            isPlayingThis
-                              ? "bg-accent text-accent-contrast border-accent"
-                              : "bg-surface border-line text-ink-muted hover:text-accent hover:border-accent"
-                          }`}
-                        >
-                          {isPlayingThis ? (
-                            <Square className="w-3 h-3 fill-current" />
-                          ) : (
-                            <Play className="w-3 h-3 fill-current ml-0.5" />
-                          )}
-                        </button>
-
-                        <div className="flex-1 min-w-0 space-y-1.5">
-                          <p
-                            className={`text-base sm:text-lg text-ink ${
-                              showFurigana ? "leading-[2.3]" : "leading-[1.9]"
-                            }`}
-                          >
-                            {sentence.tokens.length > 0 ? (
-                              sentence.tokens.map((tok, tIdx) => {
-                                const clickable = isClickable(tok) && !pickStartMode;
-                                const isSelected =
-                                  selectedWord?.surface === tok.surface &&
-                                  selectedWord?.baseForm === tok.baseForm;
-                                return clickable ? (
-                                  <button
-                                    key={`${idx}-${tIdx}`}
-                                    type="button"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      setSelectedWord(tok);
-                                    }}
-                                    className={`inline rounded-md px-0.5 transition-colors cursor-pointer text-left align-baseline ${
-                                      isSelected
-                                        ? "bg-lavender text-ink ring-1 ring-accent"
-                                        : tok.isFromUserVocab
-                                          ? "underline decoration-accent/50 decoration-dotted underline-offset-4 hover:bg-lavender/60"
-                                          : "hover:bg-warm"
-                                    }`}
-                                  >
-                                    <FuriganaText
-                                      text={tok.surface}
-                                      segments={tok.segments}
-                                      overrideShow={showFurigana}
-                                    />
-                                  </button>
-                                ) : (
-                                  <span key={`${idx}-${tIdx}`}>
-                                    <FuriganaText
-                                      text={tok.surface}
-                                      segments={tok.segments}
-                                      overrideShow={showFurigana}
-                                    />
-                                  </span>
-                                );
-                              })
-                            ) : (
+                      {sentence.tokens.length > 0 ? (
+                        sentence.tokens.map((tok, tIdx) => {
+                          const clickable = isClickableToken(tok);
+                          const isSelected =
+                            selectedSentenceIdx === idx && selectedTokenIdx === tIdx;
+                          return clickable ? (
+                            <button
+                              key={`${idx}-${tIdx}`}
+                              type="button"
+                              onClick={() => {
+                                void handleSelectWord(tok, idx, tIdx);
+                              }}
+                              className={`inline rounded-md px-0.5 transition-colors cursor-pointer text-left align-baseline ${
+                                isSelected
+                                  ? "bg-pink text-ink ring-1 ring-accent-pink"
+                                  : tok.isFromUserVocab
+                                    ? "underline decoration-accent/55 decoration-dotted underline-offset-4 hover:bg-lavender/60"
+                                    : "hover:bg-warm"
+                              }`}
+                            >
                               <FuriganaText
-                                text={sentence.jp}
-                                segments={sentence.segments}
+                                text={tok.surface}
+                                segments={tok.segments}
                                 overrideShow={showFurigana}
-                                autoAnalyze
                               />
-                            )}
-                          </p>
-                          {showTranslation && (
-                            <p className="text-xs sm:text-sm text-ink-secondary">
-                              {sentence.translation}
-                            </p>
-                          )}
-                        </div>
-                      </div>
-                    </div>
+                            </button>
+                          ) : (
+                            <span key={`${idx}-${tIdx}`}>
+                              <FuriganaText
+                                text={tok.surface}
+                                segments={tok.segments}
+                                overrideShow={showFurigana}
+                              />
+                            </span>
+                          );
+                        })
+                      ) : (
+                        <FuriganaText
+                          text={sentence.jp}
+                          segments={sentence.segments}
+                          overrideShow={showFurigana}
+                          autoAnalyze
+                        />
+                      )}
+                    </span>
                   );
                 })}
-              </div>
+              </p>
+
+              {/* Continuous English Translation (inside the same story box!) */}
+              {showTranslation && (
+                <div className="pt-4 border-t border-line space-y-1.5">
+                  <div className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+                    English Translation
+                  </div>
+                  <p className="text-sm sm:text-base text-ink-secondary leading-relaxed">
+                    {activeStory.sentences.map((s) => s.translation).join(" ")}
+                  </p>
+                </div>
+              )}
 
               <p className="text-[11px] text-ink-muted pt-2 border-t border-line">
-                Words with a dotted underline are from your previous chats. Tap any word for its
-                meaning, or tap ▶ beside any line to read aloud from that point.
+                Tap any word to see its furigana, part of speech, English meaning, and read aloud
+                from that exact point.
               </p>
             </article>
 
@@ -787,19 +1065,23 @@ export default function ReadingPracticePage() {
           </div>
         )}
 
-        {/* Clickable Word Meaning Card / Mobile Bottom Sheet */}
+        {/* Clickable Word Explainer Sub-Section / Mobile Bottom Sheet */}
         {selectedWord && (
-          <div className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] lg:bottom-6 left-3 right-3 sm:left-auto sm:right-6 sm:w-96 z-40 animate-fade-in">
-            <div className="surface-card p-4 sm:p-5 shadow-xl border-accent/40 space-y-3">
+          <div className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] lg:bottom-6 left-3 right-3 sm:left-auto sm:right-6 sm:w-[410px] z-40 animate-fade-in">
+            <div className="surface-card p-4 sm:p-5 shadow-xl border-accent/40 space-y-3.5">
+              {/* Top Row: Word with Furigana + Close */}
               <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
+                <div className="min-w-0 space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-2xl font-semibold text-ink">
+                    <span className="text-2xl sm:text-3xl font-semibold text-ink">
                       <FuriganaText
                         text={selectedWord.surface}
                         segments={selectedWord.segments}
                         overrideShow={true}
                       />
+                    </span>
+                    <span className="px-2.5 py-0.5 rounded-full bg-pink/70 border border-line-pink text-[11px] font-medium text-ink">
+                      {formatPosLabel(selectedWord.pos)}
                     </span>
                     {selectedWord.isFromUserVocab && (
                       <span className="px-2 py-0.5 rounded-full bg-lavender border border-line-lavender text-[10px] font-medium text-ink">
@@ -808,28 +1090,91 @@ export default function ReadingPracticePage() {
                       </span>
                     )}
                   </div>
-                  <div className="text-xs text-ink-muted mt-0.5">
-                    {selectedWord.reading} · {selectedWord.pos}
-                    {selectedWord.baseForm !== selectedWord.surface
-                      ? ` · Base: ${selectedWord.baseForm}`
-                      : ""}
+                  <div className="text-xs text-ink-secondary">
+                    Furigana: <span className="font-medium text-ink jp-text-plain">{selectedWord.reading}</span>
+                    {selectedWord.baseForm !== selectedWord.surface && (
+                      <span className="text-ink-muted"> · Base form: {selectedWord.baseForm}</span>
+                    )}
                   </div>
                 </div>
                 <button
                   type="button"
-                  onClick={() => setSelectedWord(null)}
-                  aria-label="Close word card"
-                  className="p-1.5 rounded-lg hover:bg-warm text-ink-muted cursor-pointer"
+                  onClick={() => {
+                    setSelectedWord(null);
+                    setSelectedTokenIdx(null);
+                  }}
+                  aria-label="Close word explainer"
+                  className="p-1.5 rounded-lg hover:bg-warm text-ink-muted cursor-pointer shrink-0"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
 
-              <div className="text-sm text-ink font-medium">
-                {selectedWord.meaning || "Tap 'Learn in Vocabulary' to look up & save this word."}
+              {/* English Translation */}
+              <div className="p-3 rounded-xl bg-app border border-line space-y-0.5">
+                <div className="text-[10px] uppercase tracking-wider font-semibold text-ink-muted">
+                  English Translation
+                </div>
+                <div className="text-sm sm:text-base font-medium text-ink">
+                  {lookingUpWord ? (
+                    <span className="inline-flex items-center gap-1.5 text-ink-secondary text-xs sm:text-sm">
+                      <Loader2 className="w-3.5 h-3.5 animate-spin text-accent" />
+                      Looking up English translation...
+                    </span>
+                  ) : selectedWord.meaning ? (
+                    selectedWord.meaning
+                  ) : (
+                    <span className="text-xs sm:text-sm text-ink-secondary font-normal">
+                      {wordLookupNote || "Tap 'Learn in Vocabulary' to look up and save this word."}
+                    </span>
+                  )}
+                </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2 pt-1">
+              {/* Read Aloud From Here (Mic/Speaker Control) + Pronounce + Redirection Buttons */}
+              <div className="flex flex-wrap items-center gap-2">
+                {playingIdx !== null ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={isPaused ? resumeReadAloud : pauseReadAloud}
+                      title={isPaused ? "Resume reading aloud" : "Pause reading aloud"}
+                      className="inline-flex items-center gap-1.5 min-h-10 px-3.5 py-2 rounded-xl text-xs font-medium cursor-pointer border bg-lavender border-line-lavender text-ink hover:opacity-90 transition-colors"
+                    >
+                      {isPaused ? (
+                        <>
+                          <Play className="w-3.5 h-3.5 fill-current text-accent" />
+                          Resume
+                        </>
+                      ) : (
+                        <>
+                          <Pause className="w-3.5 h-3.5 fill-current text-accent" />
+                          Pause
+                        </>
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={stopReadAloud}
+                      title="Stop reading aloud"
+                      className="inline-flex items-center gap-1.5 min-h-10 px-3.5 py-2 rounded-xl text-xs font-medium cursor-pointer border bg-bad-bg text-bad border-bad/20 transition-colors"
+                    >
+                      <Square className="w-3.5 h-3.5 fill-current" />
+                      Stop
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => readAloudFrom(selectedSentenceIdx, selectedTokenIdx)}
+                    title="Read aloud from one word before (or from this word if it starts the sentence)"
+                    className="inline-flex items-center gap-1.5 min-h-10 px-3.5 py-2 rounded-xl text-xs font-medium cursor-pointer border transition-colors bg-lavender border-line-lavender text-ink hover:opacity-90"
+                  >
+                    <Mic className="w-3.5 h-3.5 text-accent" />
+                    Read aloud from here
+                  </button>
+                )}
+
                 <button
                   type="button"
                   onClick={() => tts.speak(selectedWord.baseForm || selectedWord.surface, "word")}
@@ -855,7 +1200,7 @@ export default function ReadingPracticePage() {
                   type="button"
                   disabled={savingToVocab}
                   onClick={() => handleLearnDeeply(selectedWord)}
-                  className="flex-1 inline-flex items-center justify-center gap-1.5 min-h-10 px-3.5 py-2 rounded-xl bg-accent text-accent-contrast text-xs font-medium hover:bg-accent-hover cursor-pointer"
+                  className="w-full sm:w-auto sm:flex-1 inline-flex items-center justify-center gap-1.5 min-h-10 px-4 py-2 rounded-xl bg-accent text-accent-contrast text-xs font-medium hover:bg-accent-hover cursor-pointer"
                 >
                   {savingToVocab ? (
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
