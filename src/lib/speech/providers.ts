@@ -1,3 +1,4 @@
+import { callGeminiWithFallback } from "@/lib/ai/provider";
 import { getActiveSTTProvider, getActiveTTSProvider } from "@/lib/config/env";
 import { detectLanguage } from "@/lib/japanese/language-detect";
 import type { DetectedLanguage } from "@/types/domain";
@@ -79,48 +80,39 @@ export async function transcribeAudioBuffer(
   }
 
   if (provider === "gemini") {
-    const apiKey = process.env.GEMINI_API_KEY!;
-    const model = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
     const base64Audio = audioBuffer.toString("base64");
     const cleanMime = (mimeType || "audio/webm").split(";")[0];
 
-    const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
+    const { data, model } = await callGeminiWithFallback(
       {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [
-            {
-              parts: [
-                {
-                  text: "Transcribe this audio verbatim. The speaker may speak Japanese, English, Tamil, or mix them. Preserve the exact script used for each language (kanji/kana for Japanese, Tamil script for Tamil, Latin for English). Output ONLY the transcription text, nothing else.",
+        contents: [
+          {
+            parts: [
+              {
+                text: "Transcribe this audio verbatim. The speaker may speak Japanese, English, Tamil, or mix them. Preserve the exact script used for each language (kanji/kana for Japanese, Tamil script for Tamil, Latin for English). Output ONLY the transcription text, nothing else.",
+              },
+              {
+                inlineData: {
+                  mimeType: cleanMime,
+                  data: base64Audio,
                 },
-                {
-                  inlineData: {
-                    mimeType: cleanMime,
-                    data: base64Audio,
-                  },
-                },
-              ],
-            },
-          ],
-          generationConfig: { temperature: 0 },
-        }),
-      }
+              },
+            ],
+          },
+        ],
+        generationConfig: { temperature: 0 },
+      },
+      { kind: "stt", perModelTimeoutMs: 10000 }
     );
-    if (!res.ok) {
-      const errText = await res.text().catch(() => "");
-      throw new Error(`Gemini STT error (${res.status}): ${errText.slice(0, 200)}`);
-    }
-    const data = (await res.json()) as {
+
+    const typed = data as {
       candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
     };
-    const transcript = (data.candidates?.[0]?.content?.parts?.[0]?.text || "").trim();
+    const transcript = (typed.candidates?.[0]?.content?.parts?.[0]?.text || "").trim();
     return {
       transcript,
       detectedLanguage: detectLanguage(transcript),
-      provider: "gemini",
+      provider: `gemini:${model}`,
     };
   }
 

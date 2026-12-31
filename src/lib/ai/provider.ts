@@ -68,9 +68,100 @@ async function fetchWithTimeoutAndRetry(
   );
 }
 
-async function callGemini(options: CompletionOptions): Promise<string> {
+function getGeminiModelChain(kind: "chat" | "stt" = "chat"): string[] {
+  const primary = (process.env.GEMINI_MODEL || "gemini-3.5-flash-lite").trim();
+  const customFallbacks = (process.env.GEMINI_FALLBACK_MODELS || "")
+    .split(",")
+    .map((m) => m.trim())
+    .filter(Boolean);
+
+  const defaults =
+    kind === "stt"
+      ? ["gemini-3.1-flash-lite", "gemini-3.5-transcribe", "gemini-3-flash-preview"]
+      : ["gemini-3.1-flash-lite", "gemini-3-flash-preview", "gemini-flash-lite-latest"];
+
+  return Array.from(new Set([primary, ...customFallbacks, ...defaults]));
+}
+
+function isRetryableStatus(status: number): boolean {
+  return status === 404 || status === 408 || status === 429 || status >= 500;
+}
+
+async function fetchSingleAttempt(
+  url: string,
+  init: RequestInit,
+  timeoutMs: number
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function callGeminiWithFallback(
+  body: Record<string, unknown>,
+  options?: { kind?: "chat" | "stt"; perModelTimeoutMs?: number }
+): Promise<{ data: unknown; model: string }> {
   const apiKey = process.env.GEMINI_API_KEY!;
-  const model = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
+  const models = getGeminiModelChain(options?.kind || "chat");
+  const maxAllowed = getAIRequestTimeoutMs();
+  const perModelTimeout = Math.min(options?.perModelTimeoutMs ?? 10000, maxAllowed);
+
+  let lastStatus = 504;
+  let lastMessage = "Gemini request timed out.";
+
+  for (let i = 0; i < models.length; i++) {
+    const model = models[i];
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    try {
+      const res = await fetchSingleAttempt(
+        url,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        },
+        perModelTimeout
+      );
+
+      if (res.ok) {
+        const data = await res.json();
+        if (i > 0) {
+          console.info(`[gemini] fallback succeeded on ${model} after earlier model(s) failed.`);
+        }
+        return { data, model };
+      }
+
+      const errText = await res.text().catch(() => "");
+      lastStatus = res.status;
+      lastMessage = errText.slice(0, 260);
+
+      if (!isRetryableStatus(res.status)) {
+        throw new AIProviderError(`Gemini API error (${res.status}): ${lastMessage}`, res.status);
+      }
+
+      console.warn(`[gemini] ${model} returned ${res.status}, trying next fallback model...`);
+    } catch (err) {
+      if (err instanceof AIProviderError) throw err;
+      lastStatus = 504;
+      lastMessage = err instanceof Error ? err.message : "Request timed out";
+      console.warn(`[gemini] ${model} failed/timed out (${lastMessage}), trying next fallback...`);
+    }
+  }
+
+  if (lastStatus === 503 || lastStatus === 504 || lastStatus === 429) {
+    throw new AIProviderError(
+      "Gemini is experiencing temporary high demand across all fallback models. Your message was preserved — please retry in a few seconds.",
+      lastStatus
+    );
+  }
+  throw new AIProviderError(`Gemini API error (${lastStatus}): ${lastMessage}`, lastStatus);
+}
+
+async function callGemini(options: CompletionOptions): Promise<string> {
   const systemText = options.messages
     .filter((m) => m.role === "system")
     .map((m) => m.content)
@@ -95,22 +186,14 @@ async function callGemini(options: CompletionOptions): Promise<string> {
     body.systemInstruction = { parts: [{ text: systemText }] };
   }
 
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
-  const res = await fetchWithTimeoutAndRetry(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
+  // Allow slightly longer timeout for large evaluations (maxTokens > 1200)
+  const perModelTimeoutMs = (options.maxTokens ?? 1000) > 1200 ? 18000 : 10000;
+  const { data } = await callGeminiWithFallback(body, { kind: "chat", perModelTimeoutMs });
 
-  if (!res.ok) {
-    const errText = await res.text().catch(() => "");
-    throw new AIProviderError(`Gemini API error (${res.status}): ${errText.slice(0, 300)}`, res.status);
-  }
-
-  const data = (await res.json()) as {
+  const typed = data as {
     candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
   };
-  const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
+  const text = typed.candidates?.[0]?.content?.parts?.[0]?.text;
   if (!text) {
     throw new AIProviderError("Gemini API returned an empty response.");
   }
